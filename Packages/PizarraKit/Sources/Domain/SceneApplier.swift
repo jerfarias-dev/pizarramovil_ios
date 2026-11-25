@@ -61,6 +61,12 @@ public struct SceneApplier {
     }
 
     /// índice de página, creándola si falta.
+    /// Commit de un trazo ya cerrado (ruta rápida del servidor al strokeEnd).
+    public static func commitStroke(_ s: InkStroke, page: Int, to scene: inout BoardScene) {
+        let p = ensurePage(index: page, in: &scene)
+        scene.pages[p].objects.append(.stroke(s))
+    }
+
     private static func ensurePage(index: Int, in scene: inout BoardScene) -> Int {
         if let i = scene.pages.firstIndex(where: { $0.index == index }) { return i }
         scene.pages.append(ScenePage(index: index, objects: []))

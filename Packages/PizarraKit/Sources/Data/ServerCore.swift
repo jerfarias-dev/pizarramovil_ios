@@ -15,6 +15,9 @@ public actor ServerCore {
     }
 
     private var conns: [UUID: Conn] = [:]
+    /// trazos abiertos en el servidor: append O(1) sin escanear commits (gate F2)
+    private var openStrokes: [String: InkStroke] = [:]
+    private var openStrokePage: [String: Int] = [:]
     public private(set) var scene: BoardScene
     private(set) var pencil: PencilState
     private(set) var participants: [String: ParticipantPresence]
@@ -237,7 +240,30 @@ public actor ServerCore {
     }
 
     private func applyToScene(_ e: DocEvent) -> DocEvent? {
-        SceneApplier.apply(e, to: &scene)
+        // ruta rápida: trazos abiertos viven en openStrokes (O(1) append) —
+        // el scene de commits solo toca al strokeEnd. Mismo resultado observable.
+        switch e {
+        case .strokeBegin(let id, let a, let t, let c, let w, let p, let start):
+            openStrokes[id] = InkStroke(id: id, authorId: a, tool: t, colorARGB: c, width: w, points: [start])
+            openStrokePage[id] = p
+            return .erase(objectId: id)
+        case .strokePoints(let id, let delta, let interrupted):
+            openStrokes[id]?.points.append(contentsOf: delta)
+            if interrupted { openStrokes[id]?.interrupted = true }
+            return nil
+        case .strokeEnd(let id):
+            if var s = openStrokes.removeValue(forKey: id) {
+                s.interrupted = false
+                SceneApplier.commitStroke(s, page: openStrokePage.removeValue(forKey: id) ?? scene.current,
+                                          to: &scene)
+            }
+            return nil
+        case .erase(let oid):
+            if openStrokes.removeValue(forKey: oid) != nil { return nil } // discard de trazo abierto
+            return SceneApplier.apply(e, to: &scene)
+        default:
+            return SceneApplier.apply(e, to: &scene)
+        }
     }
 
     private func broadcastDoc(_ ev: ServerEvent, user: String) {

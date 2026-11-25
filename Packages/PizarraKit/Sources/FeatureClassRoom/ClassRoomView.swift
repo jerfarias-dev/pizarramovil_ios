@@ -61,39 +61,85 @@ public struct ClassRoomView: View {
         .background(AVColor.brandNavy)
     }
 
-    // MARK: tablero
+    // MARK: tablero (F2: 3 capas + sampler coalesced UIKit + grabador)
+
+    @State private var showTextSheet = false
+    @State private var textDraft = ""
+    @State private var exportURL: URL?
+    @State private var showExport = false
 
     private var boardArea: some View {
-        ZStack(alignment: .leading) {
-            InkCanvasView(store: vm.store, camera: vm.camera, canDraw: vm.canDraw,
-                          tool: vm.tool, color: vm.color, width: vm.width,
-                          onStroke: vm.onCanvasStroke)
-                .clipShape(RoundedRectangle(cornerRadius: AVRadius.card))
-                .padding(.vertical, AVSpacing.s)
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                LayeredBoardView(store: vm.store, camera: vm.camera,
+                                 canDraw: vm.canDraw && vm.tool != .eraser && vm.tool != .text,
+                                 pencilOnly: false,
+                                 onBegin: { p in
+                                     if vm.tool == .eraser { vm.eraseAt(p) }
+                                     else if vm.tool == .text { showTextSheet = true }
+                                     else { vm.samplerBegin(p) }
+                                 },
+                                 onChange: { co, pr in vm.samplerChange(coalesced: co, predicted: pr) },
+                                 onEnd: { p in
+                                     if vm.tool != .eraser && vm.tool != .text { vm.samplerEnd(p) }
+                                 },
+                                 lastColor: vm.color, lastWidth: vm.width)
+                    .onAppear { vm.viewSize = geo.size }
+                    .onChange(of: geo.size) { vm.viewSize = $0 }
 
-            VStack(spacing: AVSpacing.xs) {
-                toolButton("scribble", "pen")
-                toolButton("eraser", "eraser")
-                toolButton("rectangle", "rect")
-                toolButton("circle", "circle")
-                toolButton("line.diagonal", "line")
-                Divider()
-                toolButton("arrow.uturn.backward", "undo")
-            }
-            .padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: AVRadius.control))
-            .overlay(RoundedRectangle(cornerRadius: AVRadius.control).stroke(AVColor.cardStroke))
-            .padding(.leading, AVSpacing.s)
-
-            VStack {
-                Spacer()
-                HStack(spacing: 8) {
-                    colorSwatches
-                    Slider(value: $vm.width, in: 2...14).frame(width: 120)
+                // sidebar flotante delgada (plan §5.3)
+                VStack(spacing: AVSpacing.xs) {
+                    toolButton("scribble", "pen")
+                    toolButton("eraser", "eraser")
+                    toolButton("textformat", "text")
+                    toolButton("rectangle", "rect")
+                    toolButton("circle", "circle")
+                    toolButton("line.diagonal", "line")
+                    Divider()
+                    toolButton("arrow.uturn.backward", "undo")
+                    Divider()
+                    Image(systemName: "square.and.arrow.up").frame(width: 34, height: 34)
+                        .foregroundStyle(AVColor.inkMuted)
+                        .onTapGesture { exportURL = vm.exportRecording(); showExport = true }
                 }
-                .padding(10).background(.regularMaterial, in: Capsule())
-                .padding(.bottom, 8)
+                .padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: AVRadius.control))
+                .overlay(RoundedRectangle(cornerRadius: AVRadius.control).stroke(AVColor.cardStroke))
+                .padding(.leading, AVSpacing.s)
+
+                VStack {
+                    Spacer()
+                    HStack(spacing: 8) {
+                        colorSwatches
+                        Slider(value: $vm.width, in: 2...14).frame(width: 120)
+                    }
+                    .padding(10).background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 8)
+                }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
+            .sheet(isPresented: $showTextSheet) {
+                VStack(spacing: 12) {
+                    Text("Añadir texto").font(.headline)
+                    TextField("Escribe…", text: $textDraft)
+                        .textFieldStyle(.roundedBorder).padding(.horizontal)
+                    HStack {
+                        Button("Cancelar", role: .cancel) { showTextSheet = false }
+                        Button("Insertar") {
+                            vm.commitText(textDraft); textDraft = ""; showTextSheet = false
+                        }.fontWeight(.semibold)
+                    }
+                }.padding().frame(height: 160)
+            }
+            .sheet(isPresented: $showExport) {
+                VStack(spacing: 12) {
+                    Text("Grabación de sesión exportada").font(.headline)
+                    if let u = exportURL {
+                        Text(u.lastPathComponent).font(.caption).foregroundStyle(AVColor.inkMuted)
+                        ShareLink(item: u) { Label("Compartir fixture", systemImage: "square.and.arrow.up") }
+                    }
+                    Button("Cerrar") { showExport = false }
+                }.padding().frame(height: 150)
+            }
         }
     }
 

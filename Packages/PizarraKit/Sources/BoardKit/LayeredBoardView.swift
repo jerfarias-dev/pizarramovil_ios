@@ -1,0 +1,161 @@
+import SwiftUI
+import Domain
+import DesignSystem
+#if canImport(UIKit)
+import UIKit
+typealias BoardBitmap = UIImage
+#else
+import AppKit
+typealias BoardBitmap = NSImage
+#endif
+
+/// Render de 3 capas (plan F2):
+///  1) CAPA COMMITTED: página rasterizada a Image (ImageRenderer) solo en commits → frame O(1).
+///  2) CAPA ACTIVA: Canvas con `activeRemote` + `draft` (redraw completo pero solo trazos abiertos).
+///  3) OVERLAY: cursores remotos (F3). Input: StrokeSampler (UIKit coalesced) en la cima.
+public struct LayeredBoardView: View {
+    @ObservedObject var store: SceneStore
+    @ObservedObject var camera: Camera
+    var canDraw: Bool
+    var pencilOnly: Bool
+    var onBegin: (CGPoint) -> Void
+    var onChange: ([CGPoint], [CGPoint]) -> Void   // puntos en coords de vista
+    var onEnd: (CGPoint) -> Void
+    var lastColor: String
+    var lastWidth: Double
+
+    public init(store: SceneStore, camera: Camera, canDraw: Bool, pencilOnly: Bool,
+                onBegin: @escaping (CGPoint) -> Void,
+                onChange: @escaping ([CGPoint], [CGPoint]) -> Void,
+                onEnd: @escaping (CGPoint) -> Void,
+                lastColor: String, lastWidth: Double) {
+        self.store = store; self.camera = camera; self.canDraw = canDraw; self.pencilOnly = pencilOnly
+        self.onBegin = onBegin; self.onChange = onChange; self.onEnd = onEnd
+        self.lastColor = lastColor; self.lastWidth = lastWidth
+    }
+
+    @State private var committed: BoardBitmap?
+    @State private var committedRevision = -1
+
+    private let quality: CGFloat = 1.5   // raster 1.5× world (memoria ≈22MB/ pág actual)
+
+    public var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            let _ = camera.updateFit(size)
+            let s = camera.totalScale
+            let ox = (size.width - CGFloat(BoardScene.worldWidth) * s) / 2 + camera.offset.width
+            let oy = (size.height - CGFloat(BoardScene.worldHeight) * s) / 2 + camera.offset.height
+
+            ZStack(alignment: .topLeading) {
+                Color.white
+                // capa 1
+                if let img = committed {
+                    boardImage(img)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: CGFloat(BoardScene.worldWidth) * s,
+                               height: CGFloat(BoardScene.worldHeight) * s)
+                        .position(x: ox + CGFloat(BoardScene.worldWidth) * s / 2,
+                                  y: oy + CGFloat(BoardScene.worldHeight) * s / 2)
+                }
+                // capa 2 + 3
+                Canvas { ctx, _ in
+                    ctx.translateBy(x: ox, y: oy); ctx.scaleBy(x: s, y: s)
+                    for stroke in store.activeRemote.values {
+                        ctx.stroke(InkPath.strokePath(stroke), with: .color(hexA(stroke.colorARGB)),
+                                   style: StrokeStyle(lineWidth: stroke.width, lineCap: .round, lineJoin: .round))
+                    }
+                    if store.draft.count >= 2 {
+                        ctx.stroke(InkPath.previewPath(store.draft), with: .color(hexA(lastColor)),
+                                   style: StrokeStyle(lineWidth: lastWidth, lineCap: .round, lineJoin: .round))
+                    }
+                    // cursores remotos (overlay)
+                    for (uid, c) in store.cursors {
+                        let p = CGPoint(x: Double(c.0.x), y: Double(c.0.y))
+                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12)),
+                                 with: .color(hexA(cursorColor(uid))))
+                    }
+                }
+                // input
+                StrokeSampler(enabled: canDraw, pencilOnly: pencilOnly,
+                              onBegin: { p, _ in onBegin(p) },
+                              onChange: { co, pr in onChange(co, pr) },
+                              onEnd: { onEnd($0) })
+                    .frame(width: size.width, height: size.height)
+                    .allowsHitTesting(canDraw)
+            }
+            .task(id: store.commitRevision) { await raster(size: size) }
+            // pinch zoom global
+            .gesture(MagnificationGesture().onChanged { camera.zoom(by: ($0 > 1 ? 1.01 : 0.99)) })
+        }
+    }
+
+    @MainActor
+    private func raster(size: CGSize) async {
+        let pageView = PageCanvasView(objects: store.currentPage?.objects ?? [],
+                                      width: CGFloat(BoardScene.worldWidth),
+                                      height: CGFloat(BoardScene.worldHeight),
+                                      colorProvider: { hexA($0) })
+        let renderer = ImageRenderer(content: pageView.frame(
+            width: CGFloat(BoardScene.worldWidth) * quality,
+            height: CGFloat(BoardScene.worldHeight) * quality))
+        renderer.scale = 1.0   // tamaño final = frame(world × quality)
+        #if canImport(UIKit)
+        let img = renderer.uiImage
+        #else
+        let img = renderer.nsImage
+        #endif
+        if let img {
+            committed = img
+            committedRevision = store.commitRevision
+        }
+    }
+
+    func cursorColor(_ uid: String) -> String { "#FF2563EB" }
+}
+
+/// Página rasterizada (capa 1) — mismo dibujo vectorial que la web.
+public struct PageCanvasView: View {
+    let objects: [SceneObject]
+    let width: CGFloat
+    let height: CGFloat
+    let colorProvider: (String) -> Color
+
+    public var body: some View {
+        Canvas { ctx, _ in
+            // rejilla suave
+            for gx in stride(from: CGFloat(0), through: width, by: 256) {
+                var p = Path(); p.move(to: CGPoint(x: gx, y: 0))
+                p.addLine(to: CGPoint(x: gx, y: height))
+                ctx.stroke(p, with: .color(Color(white: 0.94)), lineWidth: 1)
+            }
+            for gy in stride(from: CGFloat(0), through: height, by: 256) {
+                var p = Path(); p.move(to: CGPoint(x: 0, y: gy))
+                p.addLine(to: CGPoint(x: width, y: gy))
+                ctx.stroke(p, with: .color(Color(white: 0.94)), lineWidth: 1)
+            }
+            for obj in objects {
+                switch obj {
+                case .stroke(let s):
+                    ctx.stroke(InkPath.strokePath(s), with: .color(colorProvider(s.colorARGB)),
+                               style: StrokeStyle(lineWidth: s.width, lineCap: .round, lineJoin: .round))
+                case .text(let t):
+                    ctx.draw(Text(t.content).font(.system(size: t.size))
+                                .foregroundColor(colorProvider(t.color)),
+                             at: CGPoint(x: Double(t.x), y: Double(t.y)), anchor: .topLeading)
+                }
+            }
+        }
+    }
+}
+
+private func hexA(_ s: String) -> Color { AVColor.color(s) }
+
+private func boardImage(_ bmp: BoardBitmap) -> Image {
+    #if canImport(UIKit)
+    return Image(uiImage: bmp)
+    #else
+    return Image(nsImage: bmp)
+    #endif
+}

@@ -87,32 +87,123 @@ public final class ClassRoomViewModel: ObservableObject {
     public func grantPencil(to uid: String) { Task { try? await channel.send(control: .pencilGrant(userId: me.id, targetUserId: uid)) } }
     public func revokePencil(_ uid: String) { Task { try? await channel.send(control: .pencilRevoke(userId: me.id, targetUserId: uid)) } }
 
-    // MARK: - Dibujo
+    // MARK: - Dibujo (motor F2: sampler coalesced → draft + RDP + chunks)
 
-    /// callback de InkCanvasView: convierte puntos locales en events del contrato.
-    public func onCanvasStroke(_ points: [WorldPoint], tool: ToolType) {
-        guard canDraw, let first = points.first else { return }
+    public var viewSize: CGSize = CGSize(width: 1200, height: 800) { didSet { camera.updateFit(viewSize) } }
+    private var netBuffer: [WorldPoint] = []
+    private var openStrokeId: String?
+
+    /// 0.25% del ancho del world (5.1 unidades) — mismo epsilon que web/Android.
+    public static let rdpEpsilonWorld: CGFloat = 5.1
+
+    public func samplerBegin(_ viewPt: CGPoint) {
+        guard canDraw else { return }
+        let w = camera.screenToWorld(viewPt, in: viewSize)
         strokeCounter += 1
         let sid = "s-\(me.id)-\(strokeCounter)"
+        openStrokeId = sid
         openPreviewId = sid
-        Task {
-            try? await channel.send(doc: .strokeBegin(strokeId: sid, authorId: me.id, tool: tool,
-                                                      color: color, width: width,
-                                                      page: store.scene.current, start: first),
-                                    clientMsgId: UUID().uuidString)
-            // en producción (F2) los deltas salen del muestreo coalesced a ~30Hz;
-            // F0 envía por lotes de 8 para mantener la semántica:
-            var i = 1
-            while i < points.count {
-                let chunk = Array(points[i..<min(i + 8, points.count)])
-                try? await channel.send(doc: .strokePoints(strokeId: sid, delta: chunk,
-                                                           interrupted: false),
-                                        clientMsgId: UUID().uuidString)
-                i += 8
+        store.draft = [w]
+        netBuffer = [w]
+        Task { try? await channel.send(
+            doc: .strokeBegin(strokeId: sid, authorId: me.id, tool: tool, color: color,
+                              width: width, page: store.scene.current, start: w),
+            clientMsgId: UUID().uuidString) }
+    }
+
+    public func samplerChange(coalesced: [CGPoint], predicted: [CGPoint]) {
+        guard canDraw, openStrokeId != nil else { return }
+        let ws = (coalesced + predicted).map { camera.screenToWorld($0, in: viewSize) }
+        var draft = store.draft
+        for w in ws {
+            let last = draft.last
+            if last == nil || abs(w.x - (last?.x ?? 0)) + abs(w.y - (last?.y ?? 0)) >= 2 {
+                draft.append(w); netBuffer.append(w)
             }
-            try? await channel.send(doc: .strokeEnd(strokeId: sid), clientMsgId: UUID().uuidString)
+        }
+        store.draft = draft
+        // flush de red cada 8 puntos (≈ cadencia 30Hz con sampling 120Hz): RDP primero
+        while netBuffer.count >= 8 {
+            let chunkPts = netBuffer
+            netBuffer = []
+            let reduced = InkGeometry.simplify(chunkPts.map { CGPoint(x: Double($0.x), y: Double($0.y)) },
+                                               epsilon: Self.rdpEpsilonWorld)
+                .map { WorldPoint(Int32($0.x), Int32($0.y)) }
+            let sid = openStrokeId!
+            let interrupted = !isLiveNow
+            Task { try? await channel.send(doc: .strokePoints(strokeId: sid, delta: reduced,
+                                                              interrupted: interrupted),
+                                           clientMsgId: UUID().uuidString) }
         }
     }
+
+    public func samplerEnd(_ viewPt: CGPoint) {
+        guard openStrokeId != nil else { return }
+        let sid = openStrokeId!
+        openStrokeId = nil
+        store.draft = []
+        let reduced = InkGeometry.simplify(netBuffer.map { CGPoint(x: Double($0.x), y: Double($0.y)) },
+                                           epsilon: Self.rdpEpsilonWorld)
+            .map { WorldPoint(Int32($0.x), Int32($0.y)) }
+        if !reduced.isEmpty {
+            Task { try? await channel.send(doc: .strokePoints(strokeId: sid, delta: reduced,
+                                                               interrupted: !isLiveNow),
+                                           clientMsgId: UUID().uuidString) }
+        }
+        netBuffer = []
+        Task { try? await channel.send(doc: .strokeEnd(strokeId: sid), clientMsgId: UUID().uuidString) }
+    }
+
+    private var isLiveNow: Bool {
+        switch phase { case .connected, .lagged, .reconnecting: return true; default: return false }
+    }
+
+    /// Herramienta texto (mockup "Tt"): commit world-space directo.
+    public func commitText(_ content: String, at viewPt: CGPoint? = nil) {
+        guard canDraw, !content.isEmpty else { return }
+        let w = camera.screenToWorld(viewPt ?? CGPoint(x: viewSize.width / 2, y: viewSize.height / 2), in: viewSize)
+        strokeCounter += 1
+        Task { try? await channel.send(
+            doc: .textSet(TextObject(id: "t-\(me.id)-\(strokeCounter)", authorId: me.id, content: content,
+                                     x: w.x, y: w.y, color: color, size: 64)),
+            clientMsgId: UUID().uuidString) }
+    }
+
+    /// Borrado por tap sobre objeto (goma del mockup).
+    public func eraseAt(_ viewPt: CGPoint) {
+        guard canDraw else { return }
+        let w = camera.screenToWorld(viewPt, in: viewSize)
+        let tol: Int32 = 40
+        outer: for page in store.currentPage.map({ [$0] }) ?? [] {
+            for obj in page.objects {
+                if case .stroke(let s) = obj, s.points.contains(where: {
+                    abs($0.x - w.x) <= tol && abs($0.y - w.y) <= tol }) {
+                    Task { try? await channel.send(doc: .erase(objectId: s.id), clientMsgId: UUID().uuidString) }
+                    break outer
+                }
+                if case .text(let t) = obj, abs(t.x - w.x) <= 120, abs(t.y - w.y) <= 60 {
+                    Task { try? await channel.send(doc: .erase(objectId: t.id), clientMsgId: UUID().uuidString) }
+                    break outer
+                }
+            }
+        }
+    }
+
+    public var draftColor: String { color }
+
+    /// F2 DoD: el canvas propio genera los fixtures de replay de F3 (formato idéntico Android).
+    public func exportRecording() -> URL? {
+        let evs = store.recordedEvents.map { (ts, e) in
+            #"{"ts":\#(ts),"ev":\#(DocEventCodec.encodeString(e))}"#
+        }.joined(separator: ",")
+        let json = #"{"sessionId":"\#(channel.sessionId)","exportedAt":\#(Int(Date().timeIntervalSince1970 * 1000)),"events":[\#(evs)]}"#
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("strokes_\(channel.sessionId)_\(Int(Date().timeIntervalSinceNow)).json")
+        do { try json.data(using: .utf8)?.write(to: url); return url } catch { return nil }
+    }
+
+    /// callback legado (drag simple) → redirige al sampler
+    public func onCanvasStroke(_ points: [WorldPoint], tool: ToolType) {}
 
     public func undo() { Task { try? await channel.send(doc: .undo(dir: .undo, targetClientMsgId: ""),
                                                         clientMsgId: UUID().uuidString) } }

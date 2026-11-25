@@ -13,10 +13,14 @@ public final class Camera: ObservableObject {
     public init() {}
 
     /// escala de ajuste inicial: world -> fit del viewSize
-    public func fit(in viewSize: CGSize) {
-        baseScale = min(viewSize.width / CGFloat(BoardScene.worldWidth),
-                        viewSize.height / CGFloat(BoardScene.worldHeight))
+    @discardableResult
+    public func updateFit(_ viewSize: CGSize) -> CGFloat {
+        let s = min(viewSize.width / CGFloat(BoardScene.worldWidth),
+                    viewSize.height / CGFloat(BoardScene.worldHeight))
+        if abs(baseScale - s) > 0.001 { baseScale = s }
+        return baseScale
     }
+    public func fit(in viewSize: CGSize) { updateFit(viewSize) }
     public var totalScale: CGFloat { baseScale * scale }
 
     public func screenToWorld(_ p: CGPoint, in size: CGSize) -> WorldPoint {

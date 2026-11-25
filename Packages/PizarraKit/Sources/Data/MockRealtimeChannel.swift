@@ -68,13 +68,14 @@ public actor MockRealtimeChannel: RealtimeChannel {
         if linkUp {
             await core.handleDoc(fromUserId: me.id, clientMsgId: clientMsgId, event: doc)
         } else {
-            let encoded = String(data: (try? JSONEncoder().encode(doc)) ?? Data(),
-                                 encoding: .utf8) ?? "{}"
+            let encoded = DocEventCodec.encodeString(doc)
             try? await queue.enqueue(QueuedDoc(clientMsgId: clientMsgId,
                                                 ts: Int64(Date().timeIntervalSince1970 * 1000),
                                                 encoded: encoded))
             if case .strokeBegin = doc {
                 out.yield(.doc(seq: -1, doc, authorId: me.id)) // preview local
+            } else if case .strokePoints = doc {
+                out.yield(.doc(seq: -1, doc, authorId: me.id))
             }
         }
     }
@@ -145,7 +146,7 @@ public actor MockRealtimeChannel: RealtimeChannel {
     private func flushQueue() async {
         let items = await queue.items()
         for item in items {
-            guard let doc = try? JSONDecoder().decode(DocEvent.self, from: Data(item.encoded.utf8)) else {
+            guard let doc = DocEventCodec.decodeString(item.encoded) else {
                 await queue.purge(ids: [item.clientMsgId])
                 continue
             }
