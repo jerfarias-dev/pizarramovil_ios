@@ -16,6 +16,15 @@
 | U9 | Bench motor: 20k pts <250/400 ms | ✅ (76) | ✅ (~60) |
 | U10 | Commit-only invalidation del layer cache | ✅ | ✅ |
 
+## ②t Conformance F7-prep (WS real contra ref-server)
+| # | Check | Cómo |
+|---|---|---|
+| C1 | ref-server 10/10 (snapshot, lápiz, acks, reclaim, resume-diff, end, reject-join) | `bash qa_conformance.sh` |
+| C2 | iOS `WebSocketChannel` E2E (2 clientes TCP) | `swift test` con `WS_REF=1` |
+| C3 | Android `WebSocketChannel` OkHttp E2E | `gradlew :app:testDebugUnitTest -Pws.ref=1` |
+| C4 | App iOS modo backend real: launch arg `--backend-ws ws://localhost:9001` | README iOS |
+| C5 | App Android modo backend real: `am start --es backend_ws http://localhost:9001` | README Android |
+
 ## ② Smoke E2E automatizado
 | # | Flujo | Script |
 |---|---|---|
@@ -61,3 +70,4 @@
 ## Política
 - Ningún fase se marca ✅ sin ① en verde y ② ejecutado en al menos una plataforma; ③ es obligatorio antes de demo al grupo.
 - Todo bug encontrado aquí entra como issue con repro paso a paso y test anti-regresión al corregirse.
+| 25/11 | F7-prep | F7-prep | ✅ iOS 23/23 · And 8 suites 0-f | ✅ conformance WS real (C1–C3) | — | canales WebSocket reales en ambas apps + ref-server + orquestador; sesión ref-server es por proceso → reiniciar entre suites |

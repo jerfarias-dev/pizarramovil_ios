@@ -47,6 +47,15 @@ data      (Mock: ServerCore + SimulatedRoomBus + JsonlOfflineQueue + Fixtures)
 El **ink de alta frecuencia no pasa por el store global** (doble velocidad de estado).
 Contrato de eventos y fixtures compartidos en `contract/` (mismo SHA que Android; ver CI `contract-sync-check`).
 
+## Conexión al backend (preparada desde hoy)
+El canal real `WebSocketChannel` ya existe y está testeado. Para correr contra el ref-server local o el backend del equipo:
+```bash
+node contract/tools/ref-server/ref-server.mjs 9001      # (o el host del backend real)
+# Xcode → Edit Scheme → Arguments: --backend-ws ws://localhost:9001
+bash qa_conformance.sh                                   # suite propia + self-conformance
+```
+Sin flag, la app funciona 100% con mocks (default del curso).
+
 ## Estado del roadmap
 **F0** fundaciones ✅ · **F1** acceso+clases ✅ · **F2** canvas 3 capas ⭐✅ · **F3** lápiz+realtime mock ⭐✅ ·
 **F4** llamada UI + perfiles DISCONNECT ✅ · **F5** pulido (parcial) · **F6** entregables ✅ · **F7** backend real ⬜.
