@@ -77,6 +77,12 @@ enum ReverbWire {
         }
     }
 
+    /// diff-endpoint del backend → ServerEvent (reusa decodificación del wire "op")
+    static func mapEventDict(_ e: [String: Any]) -> ServerEvent? {
+        guard let data = try? JSONSerialization.data(withJSONObject: e) else { return nil }
+        return decode(event: "op", dataRaw: String(data: data, encoding: .utf8))
+    }
+
     static func dict(_ s: String) -> [String: Any]? {
         (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any]
     }
@@ -189,11 +195,18 @@ public actor ReverbPusherChannel: RealtimeChannel {
         }
     }
 
-    /// subs listo → syncing → flush de cola → connected
+    /// subs listo → flush de cola → connected (primer connect directo; reintento por la máquina)
     private func completeHandshake() async {
-        await runEffects(await machine.handle(.retryResult(success: true)))
+        let ph = await machine.phase
+        var firstConnect = true
+        switch ph {
+        case .reconnecting, .offlineLocal, .syncing: firstConnect = false
+        default: break
+        }
+        if !firstConnect { await runEffects(await machine.handle(.retryResult(success: true))) }
         await flushQueue()
-        await runEffects(await machine.handle(.syncFinished(ok: true)))
+        if firstConnect { out.yield(.phase(.connected)) }
+        else { await runEffects(await machine.handle(.syncFinished(ok: true))) }
     }
 
     private func subscribe(_ channel: String) async {
@@ -292,8 +305,11 @@ public actor ReverbPusherChannel: RealtimeChannel {
 
     private func linkDied() async {
         guard linkUp else { return }
-        linkUp = false; task = nil
-        await runEffects(await machine.handle(.linkDown))
+        linkUp = false; task = nil; 
+        let ph = await machine.phase
+        if case .connected = ph { await runEffects(await machine.handle(.linkDown)) }
+        else if case .lagged = ph { await runEffects(await machine.handle(.linkDown)) }
+        else { await runEffects(await machine.handle(.retryResult(success: false))) }
     }
 
     public func simulateLinkDrop() async {

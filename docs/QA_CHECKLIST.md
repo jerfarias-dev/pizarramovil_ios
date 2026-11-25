@@ -65,6 +65,12 @@
 | B9 | 25/11 | "alumno no reconecta" intermitente | el shell del emulador murió por timeout del harness (SIGTERM), no la app | emulador `nohup` desacoplado; dump de uiautomator verificado vivo | dos corridas dobles verdes tras fix | — |
 
 ## Registro
+| B12 | 25/11 | iOS test Laravel: chip nunca ● vivo | handshake de canales sólo avanzaba la máquina si estaba en reconnecting/syncing; primera conexión se quedaba idle | primer-conexión → connected directo en 4 canales (raw/reverb/laravel) | testB_LaravelReverbMode PASSED (8.6 s) |
+| B13 | 25/11 | retry queue congelada en attempt 0 | `linkDied()` siempre emitía linkDown (ignorado si ya reconectando) → escalerola no avanzaba | linkDied: connected→linkDown, si no→retryResult(false) (avanza ladder) ×5 canales | iOS testB + Android resume OK |
+| B14 | 25/11 | node dual 2 fallos tras re-seed | clientMsgIds fijos entre corridas → idempotencia REAL deduplicaba (¡el servidor hizo lo correcto!) | RUN-id único por corrida + seed limpia board_events | dual 10/10 tras fix |
+| B15 | 25/11 | tests Laravel: segundo request usaba el usuario del primero | Sanctum RequestGuard memoiza usuario entre requests del mismo proceso de test | helper `as()` con `Auth::forgetGuards()` | PizarraBoardTest 8/8 |
+| B16 | 25/11 | docs-block `*/` dentro de comentario PHP | string `*/` (comodín) cerraba el blockdoc → ParseError en todos los routes | texto reescrito sin `*/` | php -l limpio |
+
 | Fecha | Build iOS | Build And | ① | ② | ③ | Notas |
 |---|---|---|---|---|---|---|
 | 25/11 | 8918f03+ | 5c7fef9+ | ✅ (iOS 22/22 · And 17/17) | ✅ **iOS XCUITests 3/3 · Android smoke maestro+alumno 100%** | ⏳ pendiente dispositivo físico | bugs B1–B9 cazados y fixeados en la sesión; evidencia en `pizarramovil_android/qa/evidence/` y `03_sala.png` del fix B6 |
@@ -74,3 +80,4 @@
 - Todo bug encontrado aquí entra como issue con repro paso a paso y test anti-regresión al corregirse.
 | 25/11 | F7-prep | F7-prep | ✅ iOS 23/23 · And 8 suites 0-f | ✅ conformance WS real (C1–C3) | — | canales WebSocket reales en ambas apps + ref-server + orquestador; sesión ref-server es por proceso → reiniciar entre suites |
 | 25/11 | F7-backend | F7-backend | ✅ iOS 27 (1 skip) · And 9/9 | ✅ **backend E2E iOS passed + Android 7/7 + conformance 10/10** | — | Android cleartext-dev-fix; lease configurable; health-gate E2E; smoke con __main__ guard |
+| 25/11 | laravel F7 | laravel F7 | ✅ PHP 10/10 · iOS 27 · And 9/9 | ✅ dual-client 10/10 · iOS testB Laravel ✅ · Android e2e Laravel ✅ | — | **backend Laravel 13 + Reverb + MySQL del equipo móvil funcionando**; docs/README/dev-up entregados |

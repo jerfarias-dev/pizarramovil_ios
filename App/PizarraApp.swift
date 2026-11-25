@@ -67,11 +67,19 @@ final class AppModel: ObservableObject {
             let store = SceneStore(scene: scene)
             let channel: any RealtimeChannel
             let core: ServerCore?
-            if let rv = Self.backendReverb() {             // Laravel 13 + Reverb (Pusher protocol)
+            if Self.apiURL() != nil, let rv = Self.backendReverb() {   // LARAVEL MODE: http publish + reverb receive
+                let tok = await HttpAuthRepository.readToken(store: UserDefaultsStore()) ?? user.id
+                let ch = LaravelHttpReverbChannel(
+                    me: user, sessionId: session.id,
+                    config: .init(api: Self.apiURL()!, reverbWs: rv.ws, token: tok),
+                    queue: queue, grace: session.grace)
+                channel = ch; core = nil
+                Task { await ch.open(resuming: false) }
+            } else if let rv = Self.backendReverb() {             // Reverb puro (todo por WS pusher)
                 let ch = ReverbPusherChannel(
                     me: user, sessionId: session.id,
                     config: .init(wsURL: rv.ws, httpBase: rv.api, appKey: rv.key),
-                    token: user.id,                        // F7 real: token Sanctum al cambiar MockAuth
+                    token: user.id,
                     queue: queue, grace: session.grace)
                 channel = ch; core = nil
                 Task { await ch.open(resuming: false) }
@@ -107,10 +115,12 @@ final class AppModel: ObservableObject {
     static func backendReverb() -> (ws: URL, api: URL, key: String)? {
         let a = CommandLine.arguments
         guard let i = a.firstIndex(of: "--backend-reverb"), i + 1 < a.count,
-              let ws = URL(string: a[i + 1]),
-              let j = a.firstIndex(of: "--api"), j + 1 < a.count, let api = URL(string: a[j + 1]),
-              let k = a.firstIndex(of: "--key"), k + 1 < a.count else { return nil }
-        return (ws, api, a[k + 1])
+              let ws = URL(string: a[i + 1]) else { return nil }
+        let api: URL
+        if let j = a.firstIndex(of: "--api"), j + 1 < a.count, let u = URL(string: a[j + 1]) { api = u }
+        else { api = ws }
+        let key = a.firstIndex(of: "--key").flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } ?? ""
+        return (ws, api, key)
     }
 
     /// ws derivado del --api (mismo host/puerto, esquema ws)

@@ -1,6 +1,8 @@
 # HTTP API — superficie que CUALQUIER backend debe exponer (Node de referencia ⇄ Laravel 13)
 
 > El frontend móvil habla SOLO este HTTP + el WS de `asyncapi.yaml` v0.4.
+> **Estado:** implementado por el equipo móvil en `backend-laravel/` (Laravel 13 + Reverb + MySQL,
+> tests 10/10) y en `backend/` (Node, oráculo). Listo para que Laravel lo reemplace sin cambios de app:
 > Hoy lo sirve `backend/server.mjs` (Node del equipo móvil). El objetivo final es
 > **Laravel 13 + Reverb**: debe replicar estas rutas (api.php + Sanctum) y el mapeo
 > `REVERB_MAPPING.md`. Cambiar de backend = cambiar la URL base en el launch flag. Sin más.

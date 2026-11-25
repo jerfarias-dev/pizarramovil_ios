@@ -24,6 +24,8 @@ targets:
       properties:
         CFBundleDisplayName: Aula Virtual
         UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true   # demo de curso: backend dev local en http/ws
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

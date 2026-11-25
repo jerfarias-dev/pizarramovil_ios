@@ -144,7 +144,10 @@ public actor WebSocketChannel: RealtimeChannel {
     private func linkDied() async {
         guard linkUp else { return }
         linkUp = false; task = nil
-        await runEffects(await machine.handle(.linkDown))
+        let ph = await machine.phase
+        if case .connected = ph { await runEffects(await machine.handle(.linkDown)) }
+        else if case .lagged = ph { await runEffects(await machine.handle(.linkDown)) }
+        else { await runEffects(await machine.handle(.retryResult(success: false))) }
     }
 
     // MARK: - envío

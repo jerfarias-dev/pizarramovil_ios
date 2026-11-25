@@ -58,7 +58,8 @@ Tres modos de backend (cero cambios de UI):
 ```bash
 # 1) mock (default)
 # 2) ws crudo contra el ref-server: --backend-ws ws://localhost:9001
-# 3) Laravel 13 + Reverb (Pusher): --backend-reverb ws://host:8080/app/KEY --api https://host --key KEY
+# 3) Laravel 13 + Reverb (Pusher): --backend-reverb ws://host:6001/app/KEY --api http://host:8081 --key KEY
+#    (con --api Y --backend-reverb = modo LARAVEL: ops por HTTP + recibir por Reverb)
 ```
 Sin flag, la app funciona 100% con mocks (default del curso).
 
