@@ -93,7 +93,7 @@ public struct StudentHomeView: View {
                                                 .fontWeight(.semibold).foregroundStyle(.white)
                                                 .padding(.horizontal, 14).padding(.vertical, 8)
                                                 .background(AVColor.liveGreen, in: Capsule())
-                                        }.buttonStyle(.plain)
+                                        }.buttonStyle(.plain).accessibilityIdentifier("join-\(c.id)")
                                     }
                                 }
                             }.onTapGesture { if c.isLive { vm.onStart(c) } }
@@ -140,7 +140,7 @@ public struct TeacherHomeView: View {
                                                     .foregroundStyle(.white)
                                                     .padding(.horizontal, 12).padding(.vertical, 8)
                                                     .background(AVColor.brandPrimary, in: Capsule())
-                                            }.buttonStyle(.plain)
+                                            }.buttonStyle(.plain).accessibilityIdentifier("join-\(c.id)")
                                         }
                                     } else {
                                         Button("Iniciar clase") { vm.onStart(c) }

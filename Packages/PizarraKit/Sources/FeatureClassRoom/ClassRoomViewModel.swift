@@ -33,6 +33,7 @@ public final class ClassRoomViewModel: ObservableObject {
         self.channel = channel; self.core = core; self.store = store; self.me = channel.me
         self.usersById = Dictionary(uniqueKeysWithValues: users.map { ($0.id, $0) })
         self.participants = session.participants
+        self.pencil = session.pencil   // B6: estado inicial del lápiz visible desde el primer frame
         self.callEngine = MockCallEngine(meId: channel.me.id, channel: channel,
                                          participants: session.participants, allUsers: users)
         eventTask = Task { [weak self] in await self?.consume(channel.events()) }

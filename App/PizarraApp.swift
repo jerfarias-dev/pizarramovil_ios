@@ -29,6 +29,7 @@ final class AppModel: ObservableObject {
     init() { users = (try? Fixtures.users()) ?? [] }
 
     func bootResume() async {
+        if CommandLine.arguments.contains("--uitest") { await auth.logout(); return }
         if let u = await auth.resumeSession() { proceedHome(u) }
     }
     func proceedHome(_ user: User) { currentUser = user; route = .home(user: user) }

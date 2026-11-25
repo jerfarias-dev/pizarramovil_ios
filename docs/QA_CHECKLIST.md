@@ -1,0 +1,63 @@
+# QA CHECKLIST — Apps Móviles Aula Virtual
+
+> Tres niveles: **① automatizado CI** (corre siempre), **② smoke E2E automatizado** (simulador/emulador), **③ manual en dispositivo real** (antes de cada demo/entrega). Registrar resultado + fecha en la tabla final.
+
+## ① Unit/integration automatizados (CI)
+| # | Check | iOS | Android |
+|---|---|---|---|
+| U1 | Escalerola exacta 0.5→8s y fase offlineLocal | `swift test` ✅ | `testDebugUnitTest` ✅ |
+| U2 | Expulsión terminal + reingreso | ✅ | ✅ |
+| U3 | networkUnavailable pausa retries; available reanuda | ✅ | ✅ |
+| U4 | Lápiz exclusivo bajo contención (2 tomas → 1 holder) | `ConcurrentPencilTests` ✅ | `ConcurrentPencilTest` ✅ |
+| U5 | Reclaim de lápiz post-desconexión | ✅ | ✅ |
+| U6 | Idempotencia re-flush (sin duplicados) | ✅ | ✅ |
+| U7 | Cola: límites, purge por ack, **persistencia post-crash** | ✅ | ✅ (`survivesProcessRestart`) |
+| U8 | RDP decima >80% sin destruir forma | ✅ | ✅ |
+| U9 | Bench motor: 20k pts <250/400 ms | ✅ (76) | ✅ (~60) |
+| U10 | Commit-only invalidation del layer cache | ✅ | ✅ |
+
+## ② Smoke E2E automatizado
+| # | Flujo | Script |
+|---|---|---|
+| E1 | Login alumno → home → unirse → sala, lápiz en poder del docente, sin botón finalizar | `pizarramovil_ios/UITests/FlowUITests.testA` + `qa/android_smoke.py` (alumno) |
+| E2 | Maestro: cortar red → chip reconectando → dibujar caído → conectar → chip vivo | `testB_OfflineQueueReconnect` + `qa/android_smoke.py --teacher` |
+| E3 | Finalizar clase → overlay "La clase ha finalizado" | `testC_EndSessionLocksEveryone` + smoke maestro |
+| E4 | Capturas de evidencia por paso | `qa/evidence/*.png` (Android) / snapshots XCUITest (iOS) |
+
+**Correr:** iOS `xcodebuild test … -only-testing:PizarraAppUITests` · Android `python3 qa/android_smoke.py [--teacher]` (AVD `pizarra`, API 35).
+
+## ③ Manual en dispositivo real (20 min antes de cada demo)
+| # | Acción | Alumno | Maestro |
+|---|---|---|---|
+| M1 | Dibujar 2 min con Apple Pencil / S Pen: fluidez y palm rejection (apoya la mano) | | |
+| M2 | Botón 🤖×1–3: bots toman el lápiz → mis herramientas se bloquean → chip "Lápiz: Lucía Bot" | | |
+| M3 | Con lápiz propio: soltar → otro lo toma → reclamar | | |
+| M4 | Túnel 30 s dibujando: sin pérdida visible; al volver, mis trazos aparecen en orden | | |
+| M5 | Flaky (cortes continuos): app usable, chip nunca miente | | |
+| M6 | Matar la app en pleno corte y reabrirla: **cola sobrevive** y se sincroniza al reconectar | | |
+| M7 | Maestro se desconecta 90 s: todos ven "⏸ Clase pausada"; al volver → reanuda | | |
+| M8 | Rotación retrato↔paisaje en plena clase: no corta trazo ni re-conecta | | |
+| M9 | Dark mode: legibilidad de cards/chips | | |
+| M10 | Voz (VoiceOver/TalkBack): al menos login, unirse, lápiz y salir son operables | | |
+
+## Registro de bugs cazados por QA (con anti-regresión)
+| # | Fecha | Síntoma | Causa raíz | Fix | Evidencia | Anti-regresión |
+|---|---|---|---|---|---|---|
+| B1 | 25/11 | Android: crash al hacer login (app→launcher). iOS: home vacío, sin botón Unirse | Los fixtures `classes.json` usaban clave `"color"`; ambos loaders esperaban `"colorARGB"` (Android `getString` lanza JSONException no capturado; iOS decodable falla) | Renombre de clave en el fixture canónico + sync de las 4 copias (hash único) + `optString` con fallback defensivo en Android | `qa/evidence/02_home.png` (launcher) + logcat FATAL | Test de carga de fixtures en ambas plataformas (claves obligatorias) |
+| B2 | 25/11 | `shot()` del smoke rompe con binario PNG | subprocess `text=True` en datos binarios | lectura binaria directa | traceback | script versionado en `qa/` |
+| B3 | 25/11 | Smoke maestro alternaba a alumno | toggle institucional pulsado 2 veces (par) | un solo tap | log smoke | — |
+| B4 | 25/11 | XCUITest no compilaba | `XCUIApplication.swipe` no existe | drag por coordenadas normalizadas | log build | — |
+| B5 | 25/11 | iOS se quedaba en "loading" al login (probe de estado en UI) | SPM `.process("Resources")` aplana el bundle: `url(subdirectory:"fixtures")` devolvía nil | loader con fallback raíz+subdir; **test anti-regresión** `AuthFlowTests` (login completo <4s con deadline) + `FixtureContractTests` | probe "loading" en capture; repro en `swift test` | ✅ verde |
+| B6 | 25/11 | alumno veía "Tomar lápiz" debiendo estar en poder del docente | VM/RoomEngine no sembraban `pencil` desde la sesión (lo poblaban solo al primer evento) | seed `session.pencil` en VM (iOS) y RoomEngine (Android) + smoke estricto sobre nodo "Pizarrón (solo vista)" | `03_sala.png` Android + testA iOS | ✅ verde |
+| B7 | 25/11 | testB/C iOS "login no apareció" | sesión "recordar" persistía entre casos (mismo dispositivo) | `bootResume` con `--uitest` limpia sesión; Android usa `pm clear` por caso | suite 3/3 | ✅ verde |
+| B8 | 25/11 | crash de testB iOS `NSUnknownKeyException` | `NSPredicate("label CONTAINS…")` evaluado sobre NSString | predicados Swift puros en el test | suite 3/3 | ✅ verde |
+| B9 | 25/11 | "alumno no reconecta" intermitente | el shell del emulador murió por timeout del harness (SIGTERM), no la app | emulador `nohup` desacoplado; dump de uiautomator verificado vivo | dos corridas dobles verdes tras fix | — |
+
+## Registro
+| Fecha | Build iOS | Build And | ① | ② | ③ | Notas |
+|---|---|---|---|---|---|---|
+| 25/11 | 8918f03+ | 5c7fef9+ | ✅ (iOS 22/22 · And 17/17) | ✅ **iOS XCUITests 3/3 · Android smoke maestro+alumno 100%** | ⏳ pendiente dispositivo físico | bugs B1–B9 cazados y fixeados en la sesión; evidencia en `pizarramovil_android/qa/evidence/` y `03_sala.png` del fix B6 |
+
+## Política
+- Ningún fase se marca ✅ sin ① en verde y ② ejecutado en al menos una plataforma; ③ es obligatorio antes de demo al grupo.
+- Todo bug encontrado aquí entra como issue con repro paso a paso y test anti-regresión al corregirse.

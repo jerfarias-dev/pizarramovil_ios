@@ -6,16 +6,16 @@
     "note": "Fixtures doradas compartidas iOS/Android/web. Si un fixture cambia, bump de version y CI contract-sync-check lo detecta."
   },
   "users": [
-    { "id": "u-adm",    "name": "Administrador DITI",            "role": "admin",    "matricula": null,      "email": "diti@uveg.edu.mx",            "avatar": "AD", "color": "#FF6B7280" },
-    { "id": "u-carlos", "name": "Dr. Carlos Méndez",              "role": "teacher",  "matricula": null,      "email": "cmendez@uveg.edu.mx",         "avatar": "CM", "color": "#FF6D28D9" },
-    { "id": "u-laura",  "name": "Ing. Laura Gómez",               "role": "teacher",  "matricula": null,      "email": "lgomez@uveg.edu.mx",          "avatar": "LG", "color": "#FF0EA5E9" },
-    { "id": "u-sofia",  "name": "Mtra. Sofía Ramírez",            "role": "teacher",  "matricula": null,      "email": "sramirez@uveg.edu.mx",        "avatar": "SR", "color": "#FF10B981" },
-    { "id": "u-pedro",  "name": "Lic. Pedro Sandoval",            "role": "teacher",  "matricula": null,      "email": "psandoval@uveg.edu.mx",       "avatar": "PS", "color": "#FFF59E0B" },
-    { "id": "u-ana",    "name": "Ana Sofía Aguilar Ruiz",         "role": "student",  "matricula": "22003456","email": "22003456@uveg.edu.mx",        "avatar": "AA", "color": "#FF7C3AED", "group": "MAT-101-A" },
-    { "id": "u-bryan",  "name": "Bryan Cruz Martínez",            "role": "student",  "matricula": "22003457","email": "22003457@uveg.edu.mx",        "avatar": "BC", "color": "#FF2563EB", "group": "MAT-101-A" },
-    { "id": "u-camila", "name": "Camila Morales López",           "role": "student",  "matricula": "22003458","email": "22003458@uveg.edu.mx",        "avatar": "CM", "color": "#FF0EA5E9", "group": "MAT-101-B" },
-    { "id": "u-diego",  "name": "Diego Lara Hernández",           "role": "student",  "matricula": "22003459","email": "22003459@uveg.edu.mx",        "avatar": "DL", "color": "#FF10B981", "group": "MAT-101-B" },
-    { "id": "u-elena",  "name": "Elena García Torres",            "role": "student",  "matricula": "22003460","email": "22003460@uveg.edu.mx",        "avatar": "EG", "color": "#FFF59E0B", "group": "MAT-101-C" }
+    { "id": "u-adm",    "name": "Administrador DITI",            "role": "admin",    "matricula": null,      "email": "diti@uveg.edu.mx",            "avatar": "AD", "colorARGB": "#FF6B7280" },
+    { "id": "u-carlos", "name": "Dr. Carlos Méndez",              "role": "teacher",  "matricula": null,      "email": "cmendez@uveg.edu.mx",         "avatar": "CM", "colorARGB": "#FF6D28D9" },
+    { "id": "u-laura",  "name": "Ing. Laura Gómez",               "role": "teacher",  "matricula": null,      "email": "lgomez@uveg.edu.mx",          "avatar": "LG", "colorARGB": "#FF0EA5E9" },
+    { "id": "u-sofia",  "name": "Mtra. Sofía Ramírez",            "role": "teacher",  "matricula": null,      "email": "sramirez@uveg.edu.mx",        "avatar": "SR", "colorARGB": "#FF10B981" },
+    { "id": "u-pedro",  "name": "Lic. Pedro Sandoval",            "role": "teacher",  "matricula": null,      "email": "psandoval@uveg.edu.mx",       "avatar": "PS", "colorARGB": "#FFF59E0B" },
+    { "id": "u-ana",    "name": "Ana Sofía Aguilar Ruiz",         "role": "student",  "matricula": "22003456","email": "22003456@uveg.edu.mx",        "avatar": "AA", "colorARGB": "#FF7C3AED", "group": "MAT-101-A" },
+    { "id": "u-bryan",  "name": "Bryan Cruz Martínez",            "role": "student",  "matricula": "22003457","email": "22003457@uveg.edu.mx",        "avatar": "BC", "colorARGB": "#FF2563EB", "group": "MAT-101-A" },
+    { "id": "u-camila", "name": "Camila Morales López",           "role": "student",  "matricula": "22003458","email": "22003458@uveg.edu.mx",        "avatar": "CM", "colorARGB": "#FF0EA5E9", "group": "MAT-101-B" },
+    { "id": "u-diego",  "name": "Diego Lara Hernández",           "role": "student",  "matricula": "22003459","email": "22003459@uveg.edu.mx",        "avatar": "DL", "colorARGB": "#FF10B981", "group": "MAT-101-B" },
+    { "id": "u-elena",  "name": "Elena García Torres",            "role": "student",  "matricula": "22003460","email": "22003460@uveg.edu.mx",        "avatar": "EG", "colorARGB": "#FFF59E0B", "group": "MAT-101-C" }
   ],
   "classes": [
     { "id": "MAT-101",    "title": "Matemáticas I",     "teacherId": "u-carlos", "semester": "2026-2", "progressByStudent": { "u-ana": 1.0,  "u-bryan": 0.82, "u-camila": 0.77, "u-diego": 0.65, "u-elena": 0.71 }, "isLive": true },

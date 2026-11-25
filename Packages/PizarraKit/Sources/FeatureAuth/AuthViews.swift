@@ -12,17 +12,24 @@ public final class AuthViewModel: ObservableObject {
     @Published public var password = ""
     @Published public var remember = true
     @Published public var state: UiState<User> = .idle
+    @Published public var stateProbe = "idle"
     public let auth: AuthRepository
 
     public init(auth: AuthRepository) { self.auth = auth }
 
     public func login() async {
         state = .loading
+        stateProbe = "loading"
         do {
             let user = try await auth.login(user: email, password: password, remember: remember)
             state = .data(user)
+            stateProbe = "data(\(user.id))"
+        } catch let e as AppError {
+            state = .error(e)
+            stateProbe = "error(\(e.kind.rawValue):\(e.message))"
         } catch {
-            state = .error((error as? AppError) ?? AppError(.generic, message: "Error inesperado"))
+            state = .error(AppError(.generic, message: "Error inesperado \(type(of: error))"))
+            stateProbe = "error(raw \(type(of: error)))"
         }
     }
 
@@ -125,6 +132,8 @@ public struct LoginView: View {
                         .foregroundStyle(AVColor.brandPrimary)
                 }
 
+                Text(vm.stateProbe).font(AVFont.caption)
+                    .accessibilityIdentifier("stateProbe")
                 switch vm.state {
                 case .loading: ProgressView()
                 case .error(let e):
@@ -132,6 +141,7 @@ public struct LoginView: View {
                         .padding(.horizontal).frame(maxWidth: .infinity)
                 default:
                     PrimaryButton("Iniciar sesión") { Task { await vm.login() } }
+                        .accessibilityIdentifier("loginButton")
                 }
 
                 HStack { Rectangle().fill(AVColor.cardStroke).frame(height: 1)
@@ -150,7 +160,9 @@ public struct LoginView: View {
                                 Image(systemName: acc.role == .teacher ? "person.and.video.fill" : "book.closed.fill")
                                 Text(acc.label).font(AVFont.caption)
                             }
-                        }.buttonStyle(.plain).foregroundStyle(AVColor.brandNavySoft)
+                        }
+                        .buttonStyle(.plain).foregroundStyle(AVColor.brandNavySoft)
+                        .accessibilityIdentifier(acc.role == .teacher ? "demoTeacher" : "demoStudent")
                     }
                 }
             }

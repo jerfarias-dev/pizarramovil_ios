@@ -32,7 +32,23 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: mx.uveg.aulavirtual.pizarra
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+  PizarraAppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: PizarraApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mx.uveg.aulavirtual.pizarra.uitests
+        GENERATE_INFOPLIST_FILE: true
 schemes:
   PizarraApp:
-    build: { targets: { PizarraApp: all } }
+    build:
+      targets:
+        PizarraApp: all
+        PizarraAppUITests: [test]
     run: { config: Debug }
+    test:
+      config: Debug
+      targets: [PizarraAppUITests]

@@ -117,8 +117,12 @@ public enum Fixtures {
     }
 
     private static func resourceData(_ name: String, ext: String, subdir: String) throws -> Data {
-        guard let url = Bundle.module.url(forResource: name, withExtension: ext, subdirectory: subdir)
-        else { throw AppError(.notFound, message: "fixture \(name).\(ext) no encontrado", retryable: false) }
-        return try Data(contentsOf: url)
+        // SPM .process puede aplanar la jerarquía (fixtures/xxx.json → raíz del bundle);
+        // probamos subdirectory y raíz como fallback.
+        if let u = Bundle.module.url(forResource: name, withExtension: ext, subdirectory: subdir)
+            ?? Bundle.module.url(forResource: name, withExtension: ext) {
+            return try Data(contentsOf: u)
+        }
+        throw AppError(.notFound, message: "fixture \(name).\(ext) no encontrado en Bundle.module", retryable: false)
     }
 }

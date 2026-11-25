@@ -33,6 +33,7 @@ public struct ClassRoomView: View {
                     Image(systemName: chromeVisible ? "eye.slash" : "eye")
                         .font(.caption).foregroundStyle(.white)
                         .padding(8).background(AVColor.brandNavy.opacity(0.7), in: Circle())
+                        .accessibilityIdentifier("chromeEye")
                 }.buttonStyle(.plain).padding(10)
             }
             if vm.showParticipants { participantsSheet }
@@ -44,6 +45,7 @@ public struct ClassRoomView: View {
         .onAppear { vm.startCall() }
         // F5 inmersivo: el chrome se oculta tras 4 s sin interacción (se revela con el ojo)
         .task(id: idleTick) {
+            if CommandLine.arguments.contains("--qa-chrome-always") { return }
             guard !chromePinned else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
@@ -66,6 +68,9 @@ public struct ClassRoomView: View {
                 Text("● En vivo").font(AVFont.monoTimer).foregroundStyle(AVColor.liveGreen)
                 Text(String(format: "%02d:%02d", Int(elapsed) / 60, Int(elapsed) % 60))
                     .font(AVFont.monoTimer).foregroundStyle(.white)
+                    .accessibilityIdentifier("liveTimer")
+                Text(vm.phaseChip.label).font(AVFont.caption).foregroundStyle(.white)
+                    .accessibilityIdentifier("statusChip")
             }
             Button { vm.showParticipants.toggle() } label: {
                 HStack(spacing: 4) {
@@ -100,7 +105,7 @@ public struct ClassRoomView: View {
                                  canDraw: vm.canDraw && vm.tool != .eraser && vm.tool != .text,
                                  pencilOnly: false,
                                  onBegin: { p in
-                                     idleTick += 1
+                                     idleTick += 1; chromeVisible = true
                                      if vm.tool == .eraser { vm.eraseAt(p) }
                                      else if vm.tool == .text { showTextSheet = true }
                                      else { vm.samplerBegin(p) }
@@ -114,6 +119,7 @@ public struct ClassRoomView: View {
                                     vm.cursorsVisible.map { ($0, vm.nameFor($0)) }))
                     .onAppear { vm.viewSize = geo.size }
                     .onChange(of: geo.size) { vm.viewSize = $0 }
+                    .accessibilityIdentifier("board")
 
                 // sidebar flotante delgada (plan §5.3)
                 VStack(spacing: AVSpacing.xs) {
@@ -260,8 +266,9 @@ public struct ClassRoomView: View {
 
     private var bottomBar: some View {
         HStack(spacing: AVSpacing.m) {
-            Button { vm.simulateDrop() } label: { Image(systemName: "cable.connector.horizontal") }
+            Button { idleTick += 1; chromeVisible = true; vm.simulateDrop() } label: { Image(systemName: "cable.connector.horizontal") }
                 .help("QA: cortar red").buttonStyle(.plain).foregroundStyle(AVColor.inkMuted)
+                .accessibilityIdentifier("qaDrop")
             HStack(spacing: 6) {
                 Button { if vm.store.scene.current > 1 { vm.gotoPage(vm.store.scene.current - 1) } }
                     label: { Image(systemName: "chevron.left") }
@@ -277,7 +284,7 @@ public struct ClassRoomView: View {
             if vm.isTeacher {
                 Button { idleTick += 1; vm.endSession() } label: {
                     Image(systemName: "stop.fill").foregroundStyle(AVColor.leaveRed)
-                }.buttonStyle(.plain).accessibilityLabel("Finalizar clase")
+                }.buttonStyle(.plain).accessibilityLabel("Finalizar clase").accessibilityIdentifier("qaEnd")
             }
             pencilButton
             Spacer()
@@ -292,8 +299,9 @@ public struct ClassRoomView: View {
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(myHand ? AVColor.warnAmber : AVColor.background, in: Capsule())
             }.buttonStyle(.plain)
-            Button { vm.simulateRestore() } label: { Image(systemName: "arrow.clockwise") }
+            Button { idleTick += 1; chromeVisible = true; vm.simulateRestore() } label: { Image(systemName: "arrow.clockwise") }
                 .help("QA: restaurar red").buttonStyle(.plain).foregroundStyle(AVColor.inkMuted)
+                .accessibilityIdentifier("qaRestore")
             Button { showQA = true } label: { Image(systemName: "number") }
                 .help("QA: sala simulada (bots)").buttonStyle(.plain).foregroundStyle(AVColor.inkMuted)
             Button("Salir", role: .destructive) { showExitConfirm = true }
@@ -344,7 +352,7 @@ public struct ClassRoomView: View {
             .background(vm.iHold ? AVColor.brandPrimary :
                         (vm.pencil.holderId == nil ? AVColor.liveGreen : AVColor.inkMuted),
                         in: Capsule())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).accessibilityIdentifier("pencilButton")
     }
 
     // MARK: sheets y overlays
