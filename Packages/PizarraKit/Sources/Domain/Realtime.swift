@@ -49,6 +49,7 @@ public enum ServerEvent: Sendable, Equatable {
     case opRejected(code: AppError.Kind, targetClientMsgId: String)
     case phase(ConnectionPhase)
     case sessionStatus(LiveSession.Status)
+    case resumeAck(baseSeq: Int64)
     case snapshotReceived(BoardScene)
 }
 

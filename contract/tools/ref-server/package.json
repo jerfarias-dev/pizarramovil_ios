@@ -1,0 +1,17 @@
+{
+  "name": "ref-server",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "node ref-server.mjs",
+    "conformance": "node conformance.test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "ws": "^8.23.0"
+  }
+}

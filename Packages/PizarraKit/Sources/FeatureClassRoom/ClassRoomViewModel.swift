@@ -28,7 +28,7 @@ public final class ClassRoomViewModel: ObservableObject {
     private var openPreviewId: String?
     private var eventTask: Task<Void, Never>?
 
-    public init(channel: any RealtimeChannel, core: ServerCore, store: SceneStore, users: [User],
+    public init(channel: any RealtimeChannel, core: ServerCore?, store: SceneStore, users: [User],
                 session: LiveSession) {
         self.channel = channel; self.core = core; self.store = store; self.me = channel.me
         self.usersById = Dictionary(uniqueKeysWithValues: users.map { ($0.id, $0) })
@@ -41,7 +41,8 @@ public final class ClassRoomViewModel: ObservableObject {
 
     // MARK: F3 — SimulatedRoomBus: bots que comparten lápiz con el humano
 
-    private let core: ServerCore
+    private let core: ServerCore?
+    public var isLiveBackend: Bool { core == nil }
     private var bots: [PeerBot] = []
     public var botCount: Int { bots.count }
     public static let botUsers: [User] = PeerBot.botIds.enumerated().map { (i, id) in
@@ -53,6 +54,7 @@ public final class ClassRoomViewModel: ObservableObject {
     public func setBots(count: Int) async {
         for b in bots { await b.stop() }
         bots = []
+        guard let core else { return }   // con backend real los bots no aplican
         for id in Self.botUsers.prefix(count).map(\.id) {
             let bot = PeerBot(core: core, botId: id, users: Self.botUsers, isTeacher: false)
             await bot.start()

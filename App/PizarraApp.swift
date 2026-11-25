@@ -43,12 +43,22 @@ final class AppModel: ObservableObject {
             let session = try await classes.session(for: classId)
             let scene = try Fixtures.loadScene()
             let allUsers = users + ClassRoomViewModel.botUsers
-            let core = ServerCore(session: session, users: allUsers, scene: scene)
             let queue = try JsonlOfflineQueue()
-            let channel = MockRealtimeChannel(me: user, sessionId: session.id, core: core,
-                                              queue: queue, grace: session.grace,
-                                              autoRestoreAfterMs: nil)
             let store = SceneStore(scene: scene)
+            let channel: any RealtimeChannel
+            let core: ServerCore?
+            if let wsURL = Self.backendWSURL() {           // F7: backend real por flag
+                let ws = WebSocketChannel(me: user, sessionId: session.id, baseURL: wsURL,
+                                          queue: queue, grace: session.grace)
+                channel = ws; core = nil
+                Task { await ws.open(resuming: false) }
+            } else {                                       // modo mock (default)
+                let c = ServerCore(session: session, users: allUsers, scene: scene)
+                let m = MockRealtimeChannel(me: user, sessionId: session.id, core: c,
+                                            queue: queue, grace: session.grace,
+                                            autoRestoreAfterMs: nil)
+                channel = m; core = c
+            }
             route = .room(ClassRoomViewModel(channel: channel, core: core, store: store,
                                              users: allUsers, session: session), user: user)
             Orientator.lock(.landscape)
@@ -56,6 +66,13 @@ final class AppModel: ObservableObject {
             currentUser = user
             route = .home(user: user)
         }
+    }
+
+    /// --backend-ws ws://host:puerto  (UI tests y modo demo con ref-server o backend real)
+    static func backendWSURL() -> URL? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--backend-ws"), i + 1 < args.count else { return nil }
+        return URL(string: args[i + 1])
     }
 }
 

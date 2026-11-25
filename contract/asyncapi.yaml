@@ -1,7 +1,7 @@
 # AsyncAPI — Pizarrón Colaborativo Aula Virtual
 # Owner: equipo MÓVIL (draft) · Aprobación: backend + web · v0.3 (2026-11-25)
 # Transporte: WebSocket (wss://) · Envolucro único Envelope · 3 canales lógicos por socket.
-# v0.4 añade ciclo de vida: session.end (maestro) + session.paused|resumed automáticos por
+# v0.4 añade ciclo de vida: session.end (maestro) + session.status{live|paused|ended} automáticos por
 # expulsión docente (v0.3 añadió offline/reconexión: doc.ack, conn.resume, session.grace,
 # presence.reconnecting, op.rejected(SESSION_EXPIRED), stroke.interrupted.
 
