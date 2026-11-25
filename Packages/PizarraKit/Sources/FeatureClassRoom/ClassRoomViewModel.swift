@@ -32,6 +32,8 @@ public final class ClassRoomViewModel: ObservableObject {
         self.channel = channel; self.core = core; self.store = store; self.me = channel.me
         self.usersById = Dictionary(uniqueKeysWithValues: users.map { ($0.id, $0) })
         self.participants = session.participants
+        self.callEngine = MockCallEngine(meId: channel.me.id, channel: channel,
+                                         participants: session.participants, allUsers: users)
         eventTask = Task { [weak self] in await self?.consume(channel.events()) }
     }
 
@@ -80,6 +82,7 @@ public final class ClassRoomViewModel: ObservableObject {
                 } else {
                     participants.append(p)
                 }
+                Task { await callEngine.applyPresence(p) }
             case .ephemeral(.reconnecting(let uid, let since)):
                 if let i = participants.firstIndex(where: { $0.userId == uid }) {
                     var n = participants[i]; n.reconnectingSinceMs = since; participants[i] = n
@@ -242,14 +245,37 @@ public final class ClassRoomViewModel: ObservableObject {
         var n = participants[i]; n.handRaised.toggle(); participants[i] = n
         Task { await channel.send(ephemeral: .presence(n)) }
     }
-    public func toggleMic() {
-        guard let i = participants.firstIndex(where: { $0.userId == me.id }) else { return }
-        var n = participants[i]; n.micOn.toggle(); participants[i] = n
-        Task { await channel.send(ephemeral: .presence(n)) }
-    }
+
 
     public func simulateDrop() { Task { await channel.simulateLinkDrop() } }
     public func simulateRestore() { Task { await channel.simulateLinkRestore() } }
+
+    /// Perfiles QA (plan §5.5.7): flaky = cortes de 3–8 s repetidos; túnel = 30 s; muerto = manual.
+    public var flakyTask: Task<Void, Never>?
+    public func dropProfile(_ kind: DropProfile) {
+        flakyTask?.cancel()
+        switch kind {
+        case .muerto:
+            Task { await channel.simulateLinkDrop() }
+        case .tunel:
+            Task {
+                await channel.simulateLinkDrop()
+                try? await Task.sleep(for: .milliseconds(30_000))
+                await channel.simulateLinkRestore()
+            }
+        case .flaky:
+            flakyTask = Task {
+                for _ in 0..<6 {
+                    await channel.simulateLinkDrop()
+                    let ms = Int.random(in: 3_000...8_000)
+                    try? await Task.sleep(for: .milliseconds(ms))
+                    await channel.simulateLinkRestore()
+                    try? await Task.sleep(for: .milliseconds(2_500))
+                }
+            }
+        }
+    }
+    public enum DropProfile: String, CaseIterable { case flaky = "Flaky", tunel = "Túnel 30s", muerto = "Muerto" }
 
     public var phaseChip: (label: String, color: String) {
         switch phase {
@@ -274,4 +300,29 @@ public final class ClassRoomViewModel: ObservableObject {
 
     public var cursorsVisible: [String] { store.cursors.keys.map { $0 } }
     public func nameFor(_ uid: String) -> String { usersById[uid]?.name ?? uid }
+
+    // MARK: F4 — llamada (MockCallEngine; F7 swap por LiveKit sin cambiar la UI)
+
+    @Published public var callTiles: [CallTile] = []
+    @Published public var micOn = false
+    @Published public var camOn = false
+    private let callEngine: MockCallEngine
+
+    public var teacherWriting: String? {
+        guard let h = pencil.holderId, h != me.id, usersById[h]?.role == .teacher else { return nil }
+        return "\(usersById[h]!.name) está escribiendo…"
+    }
+
+    public func startCall() {
+        callTilesTask.forEach { $0.cancel() }
+        callTilesTask = []
+        Task {
+            for await tiles in callEngine.tilesPublisher { callTiles = tiles }
+        }
+        Task { await callEngine.join() }
+    }
+    private var callTilesTask: [Task<Void, Never>] = []
+
+    func toggleMic() { Task { await callEngine.setMic(!micOn); micOn.toggle() } }
+    func toggleCam() { Task { await callEngine.setCam(!camOn); camOn.toggle() } }
 }

@@ -19,6 +19,7 @@ public struct ClassRoomView: View {
             VStack(spacing: 0) {
                 topBar
                 boardArea
+                callStrip
                 bottomBar
             }
             if vm.showParticipants { participantsSheet }
@@ -26,6 +27,7 @@ public struct ClassRoomView: View {
             toastLayer
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in elapsed += 1 }
+        .onAppear { vm.startCall() }
     }
 
     // MARK: chrome superior (mockup: navy bar con materia + "En vivo" + cronómetro)
@@ -177,6 +179,63 @@ public struct ClassRoomView: View {
 
     // MARK: barra inferior (páginas + lápiz FAB + zoom)
 
+    /// F4: barra de llamada (spotlight docente + tira de tiles + mic/cam) — MockCallEngine.
+    private var callStrip: some View {
+        HStack(spacing: AVSpacing.s) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(vm.callTiles.prefix(6)) { tile in
+                        VStack(spacing: 2) {
+                            ZStack(alignment: .bottomTrailing) {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(LinearGradient(colors: [AVColor.brandNavySoft, AVColor.brandPrimary.opacity(0.5)],
+                                                         startPoint: .top, endPoint: .bottom))
+                                    .frame(width: 72, height: 44)
+                                Text(tile.avatar)
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 72, height: 44)
+                                Image(systemName: tile.micOn ? "mic.fill" : "mic.slash.fill")
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(tile.micOn ? .white : AVColor.leaveRed)
+                                    .padding(3)
+                                    .background(.black.opacity(0.4), in: Circle())
+                                    .padding(2)
+                            }
+                            Text(tile.name.split(separator: " ").first.map(String.init) ?? tile.name)
+                                .font(.system(size: 8)).lineLimit(1)
+                        }
+                    }
+                    if vm.callTiles.count > 6 {
+                        Text("+\(vm.callTiles.count - 6)").font(.caption)
+                            .foregroundStyle(AVColor.inkMuted)
+                    }
+                }.padding(.horizontal, 6)
+            }
+            Button { vm.toggleMic() } label: {
+                Image(systemName: vm.micOn ? "mic.fill" : "mic.slash.fill")
+                    .frame(width: 34, height: 34)
+                    .background(vm.micOn ? AVColor.brandPrimary.opacity(0.15) : AVColor.leaveRed.opacity(0.15),
+                                in: Circle())
+            }.buttonStyle(.plain)
+            Button { vm.toggleCam() } label: {
+                Image(systemName: vm.camOn ? "video.fill" : "video.slash.fill")
+                    .frame(width: 34, height: 34)
+                    .background(vm.camOn ? AVColor.brandPrimary.opacity(0.15) : AVColor.leaveRed.opacity(0.15),
+                                in: Circle())
+            }.buttonStyle(.plain)
+            .overlay(alignment: .top) {
+                if let t = vm.teacherWriting {
+                    Text(t).font(.caption2).foregroundStyle(.white)
+                        .padding(4).background(AVColor.brandPrimary, in: Capsule())
+                        .offset(y: -18)
+                }
+            }
+        }
+        .padding(.horizontal, AVSpacing.m).padding(.vertical, 6)
+        .background(AVColor.brandNavy.opacity(0.06))
+    }
+
     private var bottomBar: some View {
         HStack(spacing: AVSpacing.m) {
             Button { vm.simulateDrop() } label: { Image(systemName: "cable.connector.horizontal") }
@@ -227,6 +286,12 @@ public struct ClassRoomView: View {
                 PrimaryButton("Aplicar") {
                     Task { await vm.setBots(count: botCount) }
                     showQA = false
+                }
+                HStack {
+                    Text("Red:").font(AVFont.caption)
+                    ForEach(ClassRoomViewModel.DropProfile.allCases, id: \.self) { p in
+                        Button(p.rawValue) { vm.dropProfile(p) }.buttonStyle(.bordered).controlSize(.small)
+                    }
                 }
                 Text("Los bots toman/soltan el lápiz y garabatean en la página 1. Con 0 bots el lápiz queda libre para ti.").font(AVFont.caption).foregroundStyle(AVColor.inkMuted)
             }.padding(AVSpacing.l).frame(height: 220)
