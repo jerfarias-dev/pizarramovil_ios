@@ -10,10 +10,11 @@ import path from "path";
 
 const PORT = Number(process.argv[2] || 9001);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const fixture = JSON.parse(readFileSync(path.join(here, "../../fixtures/classes.json"), "utf8"));
-const FIXTURE_SCENE = JSON.parse(readFileSync(path.join(here, "../../fixtures/strokes_mat101.json"), "utf8"));
+const FIXDIR = process.env.PIZARRA_FIXTURES || path.join(here, "../../fixtures");
+const fixture = JSON.parse(readFileSync(path.join(FIXDIR, "classes.json"), "utf8"));
+const FIXTURE_SCENE = JSON.parse(readFileSync(path.join(FIXDIR, "strokes_mat101.json"), "utf8"));
 const grace = fixture.grace; // {pingTimeoutMs, reclaimPencilMs, rosterGraceMs, rejoinWindowMs, retentionMs, ladderMs}
-const LEASE_MS = 60_000;
+let LEASE_MS = Number(process.env.PIZARRA_LEASE_MS || 60_000);
 
 const sessions = new Map(); // sid -> state
 function sessionState(sid) {
@@ -106,13 +107,19 @@ function inverseOf(ev) {
   return null;
 }
 
-const wss = new WebSocketServer({ port: PORT });
-console.log(`[ref-server] ws://localhost:${PORT}/v1/ws/sessions/{sid}?u={userId}`);
-
+/// Núcleo exportable: adjunta la semántica del pizarrón a un WebSocketServer existente.
+/// opts: { authenticate?: (userId, token)=>bool, onEvent?: (kind, payload)=>void }
+export function attachSessionHub(wss, opts = {}) {
+if (opts.leaseMs) LEASE_MS = opts.leaseMs;
 wss.on("connection", (ws, req) => {
   const url = new URL(req.url, "http://x");
   const sid = url.pathname.split("/").pop();
   const userId = url.searchParams.get("u") || "u-ana";
+  if (opts.authenticate && !opts.authenticate(userId, url.searchParams.get("token"))) {
+    ws.send(JSON.stringify({ v: 1, ch: "control", type: "error", sid, ts: Date.now(), c: "server",
+                             d: { code: "AUTH_FAILED" } }));
+    ws.close(4401, "auth failed"); return;
+  }
   const sess = sessionState(sid);
   const connId = Math.random().toString(36).slice(2);
 
@@ -203,6 +210,7 @@ wss.on("connection", (ws, req) => {
         broadcastSess(sess, { v: 1, ch: "control", type: "pencil.released", sid, ts: Date.now(), c: "server", d: { pencil: sess.pencil, note: "retirado" } });
       } else if (ev.type === "session.end" && isTeacher(userId)) {
         sess.status = "ended";
+        opts.onEvent?.("session.end", { sid, scene: exportScene(sess) });
         broadcastSess(sess, { v: 1, ch: "control", type: "session.status", sid, ts: Date.now(), c: "server", d: { status: "ended" } });
       }
     }
@@ -212,6 +220,7 @@ wss.on("connection", (ws, req) => {
   });
 
   ws.on("close", () => {
+    opts.onEvent?.("scene.dirty", { sid });
     const c = sess.conns.get(connId); if (!c) return;
     sess.conns.delete(connId);
     sess.droppedAt.set(c.userId, Date.now());
@@ -236,6 +245,25 @@ wss.on("connection", (ws, req) => {
   });
 });
 
-// ventana de reingreso: si reconnecta con sesión caída en < rejoinWindowMs se le acepta (default), si
-// la ventana venció, la próxima conexión con ?rejoin=1 recibirá error.
-wss.on("error", e => console.error("[ref-server]", e.message));
+}  // fin attachSessionHub
+
+/// Lee la escena actual de una sesión viva (para persistencia del backend).
+export function peekSceneBySid(sid) {
+  const sess = sessions.get(sid);
+  return sess ? exportScene(sess) : null;
+}
+
+/// Snapshot serializable de la escena (para persistencia del backend).
+export function exportScene(sess) {
+  return { sceneBaseSeq: sess.seq, current: sess.current, pages: sess.pages, pencil: sess.pencil };
+}
+
+/// Crea un WebSocketServer standalone (uso del CLI ref-server).
+export function standalone(port = PORT, opts = {}) {
+  const wss = new WebSocketServer({ port });
+  attachSessionHub(wss, opts);
+  console.log(`[ref-server] ws://localhost:${port}/v1/ws/sessions/{sid}?u={userId}`);
+  return wss;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) standalone(PORT);

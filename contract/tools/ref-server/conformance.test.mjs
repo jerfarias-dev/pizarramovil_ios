@@ -1,8 +1,9 @@
 // Conformance del ref-server: ejercicio CANONICO del wire protocol v0.4.
 // Los clientes móviles (WebSocketChannel) deben poder pasar esta misma secuencia.
 import WebSocket from "ws";
-const SID = "ses-conf-" + Date.now();
-const url = u => `ws://localhost:9001/v1/ws/sessions/${SID}?u=${u}`;
+const SID = process.env.REF_SID || ("ses-conf-" + Date.now());
+const BASE = process.env.REF_URL || "ws://localhost:9001";
+const url = u => `${BASE}/v1/ws/sessions/${SID}?u=${u}`;
 let fails = 0;
 const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fails++; };
 class Box {                       // mailbox con historial: mata la carrera listener-vs-mensaje

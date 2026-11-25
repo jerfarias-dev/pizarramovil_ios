@@ -27,11 +27,13 @@ public actor WebSocketChannel: RealtimeChannel {
     private var snapshotArrived = false
 
     public init(me: User, sessionId: String, baseURL: URL, queue: any OfflineQueue,
-                grace: GraceConfig) {
+                grace: GraceConfig, token: String? = nil) {
         self.me = me; self.sessionId = sessionId
         var comps = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
         comps.path = "/v1/ws/sessions/\(sessionId)"
-        comps.queryItems = [URLQueryItem(name: "u", value: me.id)]
+        var q = [URLQueryItem(name: "u", value: me.id)]
+        if let token { q.append(URLQueryItem(name: "token", value: token)) }
+        comps.queryItems = q
         self.url = comps.url ?? baseURL
         self.queue = queue; self.grace = grace
         self.clientId = "\(me.id)-\(UUID().uuidString.prefix(4))"

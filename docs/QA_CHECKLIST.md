@@ -60,6 +60,8 @@
 | B6 | 25/11 | alumno veía "Tomar lápiz" debiendo estar en poder del docente | VM/RoomEngine no sembraban `pencil` desde la sesión (lo poblaban solo al primer evento) | seed `session.pencil` en VM (iOS) y RoomEngine (Android) + smoke estricto sobre nodo "Pizarrón (solo vista)" | `03_sala.png` Android + testA iOS | ✅ verde |
 | B7 | 25/11 | testB/C iOS "login no apareció" | sesión "recordar" persistía entre casos (mismo dispositivo) | `bootResume` con `--uitest` limpia sesión; Android usa `pm clear` por caso | suite 3/3 | ✅ verde |
 | B8 | 25/11 | crash de testB iOS `NSUnknownKeyException` | `NSPredicate("label CONTAINS…")` evaluado sobre NSString | predicados Swift puros en el test | suite 3/3 | ✅ verde |
+| B10 | 25/11 | E2E backend Android: login crash | targetSdk 35 bloquea HTTP cleartext a 10.0.2.2 (UnknownServiceException) | `network_security_config.xml` con allowlist SOLO de hosts de dev (localhost/10.0.2.2/LAN) | e2e 7/7 | producción=https sin permiso extra |
+| B11 | 25/11 | E2E iOS se auto-skippeaba | env vars no propagan al runner de XCUITest | gate por reachability real del backend (`/api/health`) en el propio test | test pasó al estar el backend | — |
 | B9 | 25/11 | "alumno no reconecta" intermitente | el shell del emulador murió por timeout del harness (SIGTERM), no la app | emulador `nohup` desacoplado; dump de uiautomator verificado vivo | dos corridas dobles verdes tras fix | — |
 
 ## Registro
@@ -71,3 +73,4 @@
 - Ningún fase se marca ✅ sin ① en verde y ② ejecutado en al menos una plataforma; ③ es obligatorio antes de demo al grupo.
 - Todo bug encontrado aquí entra como issue con repro paso a paso y test anti-regresión al corregirse.
 | 25/11 | F7-prep | F7-prep | ✅ iOS 23/23 · And 8 suites 0-f | ✅ conformance WS real (C1–C3) | — | canales WebSocket reales en ambas apps + ref-server + orquestador; sesión ref-server es por proceso → reiniciar entre suites |
+| 25/11 | F7-backend | F7-backend | ✅ iOS 27 (1 skip) · And 9/9 | ✅ **backend E2E iOS passed + Android 7/7 + conformance 10/10** | — | Android cleartext-dev-fix; lease configurable; health-gate E2E; smoke con __main__ guard |

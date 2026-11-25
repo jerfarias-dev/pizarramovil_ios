@@ -1,4 +1,4 @@
-# One-pager de integración — Equipo Backend (Laravel 13 + Reverb)
+# One-pager de integración — Backend (hoy Node propio · objetivo final **Laravel 13 + Reverb**)
 
 **De:** equipo Móvil (iOS nativo + Android nativo) · **Fecha:** 25/11/2026 · **Estable:** contrato v0.4
 

@@ -21,12 +21,27 @@ final class AppModel: ObservableObject {
     @Published var route: Route = .login
     @Published var currentUser: User?
 
-    let auth: AuthRepository = MockAuthRepository(store: UserDefaultsStore())
-    let classes: ClassRepository = MockClassRepository()
+    static func apiURL() -> URL? {
+        let a = CommandLine.arguments
+        guard let i = a.firstIndex(of: "--api"), i + 1 < a.count else { return nil }
+        return URL(string: a[i + 1])
+    }
+    let auth: AuthRepository
+    let classes: ClassRepository
     lazy var authVM = AuthViewModel(auth: auth)
     var users: [User] = []
 
-    init() { users = (try? Fixtures.users()) ?? [] }
+    init() {
+        let kv = UserDefaultsStore()
+        if let api = Self.apiURL() {
+            auth = HttpAuthRepository(base: api, store: kv)
+            classes = HttpClassRepository(base: api) { await HttpAuthRepository.readToken(store: kv) }
+        } else {
+            auth = MockAuthRepository(store: kv)
+            classes = MockClassRepository()
+        }
+        users = (try? Fixtures.users()) ?? []
+    }
 
     func bootResume() async {
         if CommandLine.arguments.contains("--uitest") { await auth.logout(); return }
@@ -41,8 +56,13 @@ final class AppModel: ObservableObject {
     func join(classId: String, user: User) async {
         do {
             let session = try await classes.session(for: classId)
-            let scene = try Fixtures.loadScene()
-            let allUsers = users + ClassRoomViewModel.botUsers
+            let fixtureScene = try Fixtures.loadScene()
+            let scene: BoardScene
+            if Self.apiURL() != nil,
+               let persisted = await (classes as? HttpClassRepository)?.persistedScene(sid: session.id) {
+                scene = persisted
+            } else { scene = fixtureScene }
+            let allUsers = users.isEmpty ? (try? Fixtures.users()) ?? [] : users
             let queue = try JsonlOfflineQueue()
             let store = SceneStore(scene: scene)
             let channel: any RealtimeChannel
@@ -55,6 +75,12 @@ final class AppModel: ObservableObject {
                     queue: queue, grace: session.grace)
                 channel = ch; core = nil
                 Task { await ch.open(resuming: false) }
+            } else if Self.apiURL() != nil, let wsURL = Self.wsURLFromAPI() {  // backend propio http+ws
+                let tok = await HttpAuthRepository.readToken(store: UserDefaultsStore())
+                let ws = WebSocketChannel(me: user, sessionId: session.id, baseURL: wsURL,
+                                          queue: queue, grace: session.grace, token: tok)
+                channel = ws; core = nil
+                Task { await ws.open(resuming: false) }
             } else if let wsURL = Self.backendWSURL() {    // ws crudo (ref-server u otro)
                 let ws = WebSocketChannel(me: user, sessionId: session.id, baseURL: wsURL,
                                           queue: queue, grace: session.grace)
@@ -85,6 +111,13 @@ final class AppModel: ObservableObject {
               let j = a.firstIndex(of: "--api"), j + 1 < a.count, let api = URL(string: a[j + 1]),
               let k = a.firstIndex(of: "--key"), k + 1 < a.count else { return nil }
         return (ws, api, a[k + 1])
+    }
+
+    /// ws derivado del --api (mismo host/puerto, esquema ws)
+    static func wsURLFromAPI() -> URL? {
+        guard let api = apiURL(), var c = URLComponents(url: api, resolvingAgainstBaseURL: false) else { return nil }
+        c.scheme = c.scheme == "https" ? "wss" : "ws"
+        return c.url
     }
 
     static func backendWSURL() -> URL? {

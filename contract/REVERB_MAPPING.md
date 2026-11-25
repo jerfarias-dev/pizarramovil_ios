@@ -1,12 +1,14 @@
-# REVERB MAPPING — cómo el backend Laravel 13 + Reverb implementa nuestro contrato
+# REVERB MAPPING — backend objetivo: **Laravel 13 + Reverb** (equivalencia Node de referencia)
 
 > Destinatarios: equipo backend. Los clientes iOS y Android YA implementan este mapeo
-> (clase `ReverbPusherChannel` en ambos repos, testeada). Si Reverb emite exactamente
+> (clase `ReverbPusherChannel` en ambos repos, testeada; hoy apunta al Node de referencia,
+> mañana a Laravel 13 con cambiar la URL). Si Reverb emite exactamente
 > esto, las apps funcionan sin tocar una línea de UI. Fuente de verdad semántica:
 > `asyncapi.yaml` v0.4 — este documento SOLO traduce ese contrato a canales Reverb.
 
 ## 1. Transporte
-- WebSocket: Reverb, protocolo Pusher v7 (`ws://host:8080/app/{KEY}?protocol=7&client=…`).
+- WebSocket: **Laravel Reverb** (Laravel 13), protocolo Pusher v7 (`ws://host:6001/app/{KEY}?protocol=7`).
+- HTTP: superficie idéntica a `HTTP_API.md` (rutas `/api/*` en `routes/api.php` + Sanctum).
 - Suscripción: 3 canales **private** por sesión; auth por `POST /broadcasting/auth`
   (Sanctum bearer) devolviendo `{auth}` — estándar de Laravel, nada custom.
 
