@@ -16,6 +16,7 @@ public final class ClassRoomViewModel: ObservableObject {
     @Published public var color = "#FF111827"
     @Published public var width: Double = 6
     @Published public var toast: String?
+    @Published public var sessionStatus: LiveSession.Status = .live
     @Published public var showParticipants = false
 
     public let store: SceneStore
@@ -69,6 +70,10 @@ public final class ClassRoomViewModel: ObservableObject {
                 if let note { toast = note }
             case .phase(let p):
                 phase = p
+            case .sessionStatus(let s):
+                sessionStatus = s
+                toast = s == .paused ? "Clase pausada: el docente se desconectó"
+                        : (s == .ended ? "La clase ha finalizado" : "Clase reanudada")
             case .doc(_, let e, let author):
                 if case .pageOp(.goto, let idx) = e, author != me.id {
                     toast = "El docente cambió a página \(idx)"
@@ -95,12 +100,17 @@ public final class ClassRoomViewModel: ObservableObject {
     // MARK: - Lápiz (plan §2.2)
 
     public var canDraw: Bool {
+        guard sessionStatus == .live else { return false } // F5: pausa/fin bloquean edición
         let live: Bool
         switch phase {
         case .connected, .lagged, .reconnecting: live = true // cola local en reconnecting (D-Offline-1)
         default: live = false
         }
         return live && pencil.holderId == me.id
+    }
+
+    public func endSession() {
+        Task { try? await channel.send(control: .sessionEnd(userId: me.id)) }
     }
     public var iHold: Bool { pencil.holderId == me.id }
     public var isTeacher: Bool { me.role == .teacher }

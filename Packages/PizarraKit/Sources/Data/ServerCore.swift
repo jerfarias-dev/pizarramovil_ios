@@ -23,6 +23,7 @@ public actor ServerCore {
     private(set) var participants: [String: ParticipantPresence]
     private let users: [String: User]
     private var seq: Int64
+    public private(set) var status: LiveSession.Status
     private let grace: GraceConfig
     private let leaseMs: Int64
     /// log para diff en resume (retención = retentionMs; F0: últimos 400 eventos)
@@ -42,6 +43,7 @@ public actor ServerCore {
         self.users = Dictionary(uniqueKeysWithValues: users.map { ($0.id, $0) })
         self.seq = scene.sceneBaseSeq
         self.grace = session.grace
+        self.status = session.status
         self.leaseMs = 60_000
         if pencil.holderId != nil { scheduleLeaseExpiry() }
     }
@@ -54,6 +56,12 @@ public actor ServerCore {
         let id = UUID()
         conns[id] = Conn(userId: userId, isTeacher: isTeacher, cont: captured)
         droppedAt[userId] = nil
+        if status == .ended {
+            captured.yield(.sessionStatus(.ended)); return stream
+        }
+        if isTeacher, status == .paused {
+            status = .live; broadcastStatus() // F5: el maestro reanuda al reconectar
+        }
         send(conn: id, .doc(seq: nextSeq(), .snapshot(scene), authorId: "server"))
         broadcastEphemeral(.presence(mustPresence(userId)), except: nil)
         return stream
@@ -66,15 +74,19 @@ public actor ServerCore {
 
     /// El servidor expulsa por gracia agotada (el timer del canal lo invoca al cumplirlo).
     public func expel(userId: String) {
-        guard let id = connId(of: userId) else { return }
-        dropConnection(id)
+        if let id = connId(of: userId) { dropConnection(id) }
         if pencil.holderId == userId {
             setPencil(PencilState(leaseEpoch: pencil.leaseEpoch + 1), note: "expulsado con lápiz en mano")
+        }
+        // F5: docente expulsado → clase PAUSADA (read-only hasta que vuelva o finalice)
+        if users[userId]?.role == .teacher, status == .live {
+            status = .paused; broadcastStatus()
         }
     }
 
     /// ¿puede volver tras expulsión? (ventana rejoinWindowMs desde drop)
     public func attemptRejoin(userId: String) -> Bool {
+        if status == .ended { return false }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         guard let d = droppedAt[userId] else { return true }
         return now - d <= grace.rejoinWindowMs
@@ -189,6 +201,11 @@ public actor ServerCore {
                                       leaseEpoch: pencil.leaseEpoch + 1), note: "cedido por docente")
                 scheduleLeaseExpiry()
             }
+        case .sessionEnd(let u):
+            guard isTeacher(u), status != .ended else { return }
+            status = .ended
+            setPencil(PencilState(leaseEpoch: pencil.leaseEpoch + 1), note: "clase finalizada")
+            broadcastStatus()
         case .join, .leave, .resume:
             break // el flujo de sesión lo manejan connect/resume
         }
@@ -234,6 +251,10 @@ public actor ServerCore {
     private func leaseExpired(_ epoch: Int) {
         guard pencil.leaseEpoch == epoch, pencil.holderId != nil else { return }
         setPencil(PencilState(leaseEpoch: epoch + 1), note: "lease expirado")
+    }
+
+    private func broadcastStatus() {
+        for c in conns.values { c.cont.yield(.sessionStatus(status)) }
     }
 
     private func setPencil(_ p: PencilState, note: String?) {

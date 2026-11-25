@@ -36,6 +36,7 @@ public enum ControlEvent: Sendable, Equatable {
     case pencilRenew(userId: String)
     case pencilGrant(userId: String, targetUserId: String)   // maestro
     case pencilRevoke(userId: String, targetUserId: String)  // maestro
+    case sessionEnd(userId: String)  // F5: maestro finaliza (contract v0.4)
     case resume(lastAckedSeq: Int64)
 }
 

@@ -26,10 +26,10 @@ maestro ──pencil.grant(userId) / pencil.revoke──▶ transferencia inmedi
 
 ## Catálogo de tipos por canal
 
-| `doc` | `ephemeral` | `control` |
+| `doc` | `ephemeral` | `control` |  
 |---|---|---|
 | stroke.begin / stroke.points / stroke.end (+interrupted) | cursor.move | session.join / session.leave |
-| shape.create / text.set / object.move / erase / board.clear | presence.update (mic/cam/hand) | session.resume / session.resumed |
+| shape.create / text.set / object.move / erase / board.clear | presence.update (mic/cam/hand) | session.resume / session.resumed | session.end · session.paused|resumed (auto por expulsión docente) |
 | page.add / page.delete / page.goto | reaction.add | pencil.take/release/renew/grant/revoke |
 | undo / redo | call.tile (fase LiveKit) | pencil.granted/denied/released/expired/reclaimed |
 | snapshot / doc.ack / op.rejected | | session.grace / session.paused / session.resumed |

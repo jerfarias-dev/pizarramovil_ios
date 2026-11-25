@@ -8,6 +8,9 @@ public struct ClassRoomView: View {
     let onExit: () -> Void
     @State private var showExitConfirm = false
     @State private var elapsed: TimeInterval = 0
+    @State private var chromeVisible = true
+    @State private var chromePinned = false
+    @State private var idleTick = 0
 
     public init(vm: ClassRoomViewModel, onExit: @escaping () -> Void) {
         self.vm = vm; self.onExit = onExit
@@ -18,16 +21,34 @@ public struct ClassRoomView: View {
             Color.white.ignoresSafeArea()
             VStack(spacing: 0) {
                 topBar
+                    .opacity(chromeVisible ? 1 : 0).frame(height: chromeVisible ? nil : 0)
                 boardArea
                 callStrip
+                    .opacity(chromeVisible ? 1 : 0).frame(height: chromeVisible ? nil : 0)
                 bottomBar
+                    .opacity(chromeVisible ? 1 : 0).frame(height: chromeVisible ? nil : 0)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Button { chromeVisible.toggle(); chromePinned = true; idleTick += 1 } label: {
+                    Image(systemName: chromeVisible ? "eye.slash" : "eye")
+                        .font(.caption).foregroundStyle(.white)
+                        .padding(8).background(AVColor.brandNavy.opacity(0.7), in: Circle())
+                }.buttonStyle(.plain).padding(10)
             }
             if vm.showParticipants { participantsSheet }
             overlayPhase
+            sessionEndedOverlay
             toastLayer
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in elapsed += 1 }
         .onAppear { vm.startCall() }
+        // F5 inmersivo: el chrome se oculta tras 4 s sin interacción (se revela con el ojo)
+        .task(id: idleTick) {
+            guard !chromePinned else { return }
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.35)) { chromeVisible = false }
+        }
     }
 
     // MARK: chrome superior (mockup: navy bar con materia + "En vivo" + cronómetro)
@@ -79,6 +100,7 @@ public struct ClassRoomView: View {
                                  canDraw: vm.canDraw && vm.tool != .eraser && vm.tool != .text,
                                  pencilOnly: false,
                                  onBegin: { p in
+                                     idleTick += 1
                                      if vm.tool == .eraser { vm.eraseAt(p) }
                                      else if vm.tool == .text { showTextSheet = true }
                                      else { vm.samplerBegin(p) }
@@ -252,6 +274,11 @@ public struct ClassRoomView: View {
                 }
             }.buttonStyle(.bordered)
             Spacer()
+            if vm.isTeacher {
+                Button { idleTick += 1; vm.endSession() } label: {
+                    Image(systemName: "stop.fill").foregroundStyle(AVColor.leaveRed)
+                }.buttonStyle(.plain).accessibilityLabel("Finalizar clase")
+            }
             pencilButton
             Spacer()
             HStack {
@@ -303,6 +330,7 @@ public struct ClassRoomView: View {
 
     private var pencilButton: some View {
         Button {
+            idleTick += 1
             vm.iHold ? vm.releasePencil() : vm.takePencil()
         } label: {
             HStack(spacing: 8) {
@@ -380,6 +408,30 @@ public struct ClassRoomView: View {
                 .shadow(radius: 30)
             default:
                 EmptyView()
+            }
+        }
+    }
+
+    @ViewBuilder private var sessionEndedOverlay: some View {
+        if vm.sessionStatus == .ended {
+            VStack(spacing: 16) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.system(size: 44)).foregroundStyle(AVColor.liveGreen)
+                Text("La clase ha finalizado").font(AVFont.title(22))
+                Text("El docente cerró la sesión. Gracias por participar.").font(AVFont.caption)
+                    .foregroundStyle(AVColor.inkMuted)
+                PrimaryButton("Salir") { onExit() }.frame(width: 220)
+            }
+            .padding(32).background(AVColor.surface, in: RoundedRectangle(cornerRadius: 24))
+            .shadow(radius: 30)
+        } else if vm.sessionStatus == .paused {
+            VStack {
+                Text("⏸ Clase pausada — esperando al docente")
+                    .font(AVFont.caption).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(AVColor.warnAmber.opacity(0.95), in: Capsule())
+                    .padding(.top, 70)
+                Spacer()
             }
         }
     }
