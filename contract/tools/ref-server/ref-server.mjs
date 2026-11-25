@@ -18,7 +18,9 @@ const LEASE_MS = 60_000;
 const sessions = new Map(); // sid -> state
 function sessionState(sid) {
   if (!sessions.has(sid)) {
-    const s = fixture.sessions.find(x => x.id === sid) || { id: sid, classId: "MAT-101", status: "live", pencil: { holderId: null, leaseEpoch: 0 } };
+    // sid desconocido → sesión nueva con la SEMÁNTICA del fixture (lápiz del docente),
+    // para que las suites corran con ids únicos sin estado compartido.
+    const s = fixture.sessions.find(x => x.id === sid) || fixture.sessions[0];
     sessions.set(sid, {
       id: sid, classId: s.classId, status: s.status || "live",
       pencil: { holderId: s.pencil?.holderId ?? null, leaseExpiresAt: Date.now() + LEASE_MS, leaseEpoch: s.pencil?.leaseEpoch ?? 0 },

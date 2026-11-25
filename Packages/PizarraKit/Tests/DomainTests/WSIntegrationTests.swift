@@ -21,11 +21,12 @@ final class WSIntegrationTests: XCTestCase {
         }
     }
 
+    static let runSid = "ses-it-" + String(Int(Date().timeIntervalSince1970 * 1000))
     private func channel(_ uid: String) async throws -> (WebSocketChannel, Inbox) {
         let user = try XCTUnwrap(Fixtures.users().first { $0.id == uid })
         let session = try XCTUnwrap(Fixtures.liveSessions().first)
-        let q = try JsonlOfflineQueue(fileName: "wsit_\(uid).jsonl", maxItems: 500, maxBytes: 4_000_000)
-        let ch = WebSocketChannel(me: user, sessionId: session.id,
+        let q = try JsonlOfflineQueue(fileName: "wsit_\(Self.runSid)_\(uid).jsonl", maxItems: 500, maxBytes: 4_000_000)
+        let ch = WebSocketChannel(me: user, sessionId: Self.runSid,
                                   baseURL: URL(string: "ws://localhost:9001")!,
                                   queue: q, grace: session.grace)
         let box = Inbox()
