@@ -23,15 +23,17 @@ public struct LayeredBoardView: View {
     var onEnd: (CGPoint) -> Void
     var lastColor: String
     var lastWidth: Double
+    var cursorLabels: [String: String]
 
     public init(store: SceneStore, camera: Camera, canDraw: Bool, pencilOnly: Bool,
                 onBegin: @escaping (CGPoint) -> Void,
                 onChange: @escaping ([CGPoint], [CGPoint]) -> Void,
                 onEnd: @escaping (CGPoint) -> Void,
-                lastColor: String, lastWidth: Double) {
+                lastColor: String, lastWidth: Double,
+                cursorLabels: [String: String] = [:]) {
         self.store = store; self.camera = camera; self.canDraw = canDraw; self.pencilOnly = pencilOnly
         self.onBegin = onBegin; self.onChange = onChange; self.onEnd = onEnd
-        self.lastColor = lastColor; self.lastWidth = lastWidth
+        self.lastColor = lastColor; self.lastWidth = lastWidth; self.cursorLabels = cursorLabels
     }
 
     @State private var committed: BoardBitmap?
@@ -70,11 +72,16 @@ public struct LayeredBoardView: View {
                         ctx.stroke(InkPath.previewPath(store.draft), with: .color(hexA(lastColor)),
                                    style: StrokeStyle(lineWidth: lastWidth, lineCap: .round, lineJoin: .round))
                     }
-                    // cursores remotos (overlay)
+                    // cursores remotos (overlay) + etiqueta
                     for (uid, c) in store.cursors {
                         let p = CGPoint(x: Double(c.0.x), y: Double(c.0.y))
                         ctx.fill(Path(ellipseIn: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12)),
                                  with: .color(hexA(cursorColor(uid))))
+                        if let name = cursorLabels[uid] {
+                            ctx.draw(Text(name).font(.system(size: 34))
+                                        .foregroundColor(hexA(cursorColor(uid))),
+                                     at: CGPoint(x: p.x + 26, y: p.y - 10), anchor: .leading)
+                        }
                     }
                 }
                 // input

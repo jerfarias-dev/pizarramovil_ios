@@ -104,6 +104,8 @@ public actor ServerCore {
 
     // MARK: - DOC (valida lápiz, asigna seq, aplica, ack por lote)
 
+    public func presence(of userId: String) -> ParticipantPresence? { participants[userId] }
+
     public func handleDoc(fromUserId: String, clientMsgId: String, event: DocEvent) {
         guard let connId = connId(of: fromUserId) else { return }
         if case .undo = event { handleUndo(fromUserId: fromUserId, clientMsgId: clientMsgId); return }

@@ -63,6 +63,8 @@ public struct ClassRoomView: View {
 
     // MARK: tablero (F2: 3 capas + sampler coalesced UIKit + grabador)
 
+    @State private var showQA = false
+    @State private var botCount = 0
     @State private var showTextSheet = false
     @State private var textDraft = ""
     @State private var exportURL: URL?
@@ -83,7 +85,9 @@ public struct ClassRoomView: View {
                                  onEnd: { p in
                                      if vm.tool != .eraser && vm.tool != .text { vm.samplerEnd(p) }
                                  },
-                                 lastColor: vm.color, lastWidth: vm.width)
+                                 lastColor: vm.color, lastWidth: vm.width,
+                                 cursorLabels: Dictionary(uniqueKeysWithValues:
+                                    vm.cursorsVisible.map { ($0, vm.nameFor($0)) }))
                     .onAppear { vm.viewSize = geo.size }
                     .onChange(of: geo.size) { vm.viewSize = $0 }
 
@@ -204,6 +208,8 @@ public struct ClassRoomView: View {
             }.buttonStyle(.plain)
             Button { vm.simulateRestore() } label: { Image(systemName: "arrow.clockwise") }
                 .help("QA: restaurar red").buttonStyle(.plain).foregroundStyle(AVColor.inkMuted)
+            Button { showQA = true } label: { Image(systemName: "number") }
+                .help("QA: sala simulada (bots)").buttonStyle(.plain).foregroundStyle(AVColor.inkMuted)
             Button("Salir", role: .destructive) { showExitConfirm = true }
                 .buttonStyle(.borderedProminent).tint(AVColor.leaveRed)
         }
@@ -213,6 +219,17 @@ public struct ClassRoomView: View {
         .confirmationDialog("¿Salir de la clase?", isPresented: $showExitConfirm) {
             Button("Salir de la clase", role: .destructive) { onExit() }
             Button("Quedarme", role: .cancel) {}
+        }
+        .sheet(isPresented: $showQA) {
+            VStack(alignment: .leading, spacing: AVSpacing.m) {
+                Text("Sala simulada (F3)").font(.headline)
+                Stepper("Bots dibujando: \(botCount)", value: $botCount, in: 0...5)
+                PrimaryButton("Aplicar") {
+                    Task { await vm.setBots(count: botCount) }
+                    showQA = false
+                }
+                Text("Los bots toman/soltan el lápiz y garabatean en la página 1. Con 0 bots el lápiz queda libre para ti.").font(AVFont.caption).foregroundStyle(AVColor.inkMuted)
+            }.padding(AVSpacing.l).frame(height: 220)
         }
     }
     private var myHand: Bool {

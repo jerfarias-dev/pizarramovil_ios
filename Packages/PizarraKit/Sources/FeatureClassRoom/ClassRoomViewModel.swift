@@ -27,12 +27,33 @@ public final class ClassRoomViewModel: ObservableObject {
     private var openPreviewId: String?
     private var eventTask: Task<Void, Never>?
 
-    public init(channel: any RealtimeChannel, store: SceneStore, users: [User],
+    public init(channel: any RealtimeChannel, core: ServerCore, store: SceneStore, users: [User],
                 session: LiveSession) {
-        self.channel = channel; self.store = store; self.me = channel.me
+        self.channel = channel; self.core = core; self.store = store; self.me = channel.me
         self.usersById = Dictionary(uniqueKeysWithValues: users.map { ($0.id, $0) })
         self.participants = session.participants
         eventTask = Task { [weak self] in await self?.consume(channel.events()) }
+    }
+
+    // MARK: F3 — SimulatedRoomBus: bots que comparten lápiz con el humano
+
+    private let core: ServerCore
+    private var bots: [PeerBot] = []
+    public var botCount: Int { bots.count }
+    public static let botUsers: [User] = PeerBot.botIds.enumerated().map { (i, id) in
+        User(id: id, name: ["Lucía Bot", "Mateo Bot", "Sofía Bot", "Diego Bot", "Valen Bot"][i],
+             role: .student, email: "\(id)@bot.local", avatar: "B\(i + 1)",
+             colorARGB: ["#FF0EA5E9", "#FFF59E0B", "#FFEC4899", "#FF10B981", "#FF8B5CF6"][i])
+    }
+
+    public func setBots(count: Int) async {
+        for b in bots { await b.stop() }
+        bots = []
+        for id in Self.botUsers.prefix(count).map(\.id) {
+            let bot = PeerBot(core: core, botId: id, users: Self.botUsers, isTeacher: false)
+            await bot.start()
+            bots.append(bot)
+        }
     }
 
     deinit { eventTask?.cancel() }
@@ -56,6 +77,8 @@ public final class ClassRoomViewModel: ObservableObject {
             case .ephemeral(.presence(let p)):
                 if let i = participants.firstIndex(where: { $0.userId == p.userId }) {
                     participants[i] = p
+                } else {
+                    participants.append(p)
                 }
             case .ephemeral(.reconnecting(let uid, let since)):
                 if let i = participants.firstIndex(where: { $0.userId == uid }) {
@@ -248,4 +271,7 @@ public final class ClassRoomViewModel: ObservableObject {
     }
 
     public var teacherVideoName: String { usersById[pencil.holderId ?? "u-carlos"]?.name ?? "Profesor" }
+
+    public var cursorsVisible: [String] { store.cursors.keys.map { $0 } }
+    public func nameFor(_ uid: String) -> String { usersById[uid]?.name ?? uid }
 }

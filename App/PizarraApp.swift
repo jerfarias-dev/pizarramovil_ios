@@ -41,14 +41,15 @@ final class AppModel: ObservableObject {
         do {
             let session = try await classes.session(for: classId)
             let scene = try Fixtures.loadScene()
-            let core = ServerCore(session: session, users: users, scene: scene)
+            let allUsers = users + ClassRoomViewModel.botUsers
+            let core = ServerCore(session: session, users: allUsers, scene: scene)
             let queue = try JsonlOfflineQueue()
             let channel = MockRealtimeChannel(me: user, sessionId: session.id, core: core,
                                               queue: queue, grace: session.grace,
                                               autoRestoreAfterMs: nil)
             let store = SceneStore(scene: scene)
-            route = .room(ClassRoomViewModel(channel: channel, store: store,
-                                             users: users, session: session), user: user)
+            route = .room(ClassRoomViewModel(channel: channel, core: core, store: store,
+                                             users: allUsers, session: session), user: user)
             Orientator.lock(.landscape)
         } catch {
             currentUser = user
