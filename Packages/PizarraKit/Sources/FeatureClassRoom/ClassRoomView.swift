@@ -173,7 +173,7 @@ public struct ClassRoomView: View {
                 .foregroundStyle(toolKey(key) ? AVColor.brandPrimary : AVColor.inkMuted)
                 .background(toolKey(key) ? AVColor.brandPrimary.opacity(0.12) : .clear,
                              in: RoundedRectangle(cornerRadius: 8))
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).accessibilityLabel(key == "undo" ? "Deshacer" : "Herramienta \(key)")
     }
     private func toolKey(_ key: String) -> Bool { vm.tool.rawValue == key }
 

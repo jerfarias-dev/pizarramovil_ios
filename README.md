@@ -48,7 +48,6 @@ El **ink de alta frecuencia no pasa por el store global** (doble velocidad de es
 Contrato de eventos y fixtures compartidos en `contract/` (mismo SHA que Android; ver CI `contract-sync-check`).
 
 ## Estado del roadmap
-**F0** fundaciones ✅ · **F1** acceso+clases ✅ (mock) · **F2** canvas motor ⬜ ·
-**F3** lápiz+realtime mock ⬜ (base ya funcional) · **F4** llamada UI + hardening ⬜ ·
-**F5** pulido ⬜ · **F6** entregables curso ⬜ · **F7** backend real ⬜.
+**F0** fundaciones ✅ · **F1** acceso+clases ✅ · **F2** canvas 3 capas ⭐✅ · **F3** lápiz+realtime mock ⭐✅ ·
+**F4** llamada UI + perfiles DISCONNECT ✅ · **F5** pulido (parcial) · **F6** entregables ✅ · **F7** backend real ⬜.
 Detalle: `docs/PLAN_FRONTEND_MOVIL.md` (repositorio raíz del proyecto).
