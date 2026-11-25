@@ -54,6 +54,12 @@ node contract/tools/ref-server/ref-server.mjs 9001      # (o el host del backend
 # Xcode → Edit Scheme → Arguments: --backend-ws ws://localhost:9001
 bash qa_conformance.sh                                   # suite propia + self-conformance
 ```
+Tres modos de backend (cero cambios de UI):
+```bash
+# 1) mock (default)
+# 2) ws crudo contra el ref-server: --backend-ws ws://localhost:9001
+# 3) Laravel 13 + Reverb (Pusher): --backend-reverb ws://host:8080/app/KEY --api https://host --key KEY
+```
 Sin flag, la app funciona 100% con mocks (default del curso).
 
 ## Estado del roadmap

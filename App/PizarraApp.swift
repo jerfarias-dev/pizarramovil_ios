@@ -47,7 +47,15 @@ final class AppModel: ObservableObject {
             let store = SceneStore(scene: scene)
             let channel: any RealtimeChannel
             let core: ServerCore?
-            if let wsURL = Self.backendWSURL() {           // F7: backend real por flag
+            if let rv = Self.backendReverb() {             // Laravel 13 + Reverb (Pusher protocol)
+                let ch = ReverbPusherChannel(
+                    me: user, sessionId: session.id,
+                    config: .init(wsURL: rv.ws, httpBase: rv.api, appKey: rv.key),
+                    token: user.id,                        // F7 real: token Sanctum al cambiar MockAuth
+                    queue: queue, grace: session.grace)
+                channel = ch; core = nil
+                Task { await ch.open(resuming: false) }
+            } else if let wsURL = Self.backendWSURL() {    // ws crudo (ref-server u otro)
                 let ws = WebSocketChannel(me: user, sessionId: session.id, baseURL: wsURL,
                                           queue: queue, grace: session.grace)
                 channel = ws; core = nil
@@ -69,6 +77,16 @@ final class AppModel: ObservableObject {
     }
 
     /// --backend-ws ws://host:puerto  (UI tests y modo demo con ref-server o backend real)
+    /// --backend-reverb ws://host:6001/app/KEY --api https://api… --key KEY
+    static func backendReverb() -> (ws: URL, api: URL, key: String)? {
+        let a = CommandLine.arguments
+        guard let i = a.firstIndex(of: "--backend-reverb"), i + 1 < a.count,
+              let ws = URL(string: a[i + 1]),
+              let j = a.firstIndex(of: "--api"), j + 1 < a.count, let api = URL(string: a[j + 1]),
+              let k = a.firstIndex(of: "--key"), k + 1 < a.count else { return nil }
+        return (ws, api, a[k + 1])
+    }
+
     static func backendWSURL() -> URL? {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--backend-ws"), i + 1 < args.count else { return nil }
