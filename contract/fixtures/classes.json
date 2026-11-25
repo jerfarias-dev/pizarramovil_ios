@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "version": "0.3",
+    "updatedAt": "2026-11-25T08:00:00Z",
+    "source": "mockups img_referencia/ (Aula Virtual UVEG)",
+    "note": "Fixtures doradas compartidas iOS/Android/web. Si un fixture cambia, bump de version y CI contract-sync-check lo detecta."
+  },
+  "users": [
+    { "id": "u-adm",    "name": "Administrador DITI",            "role": "admin",    "matricula": null,      "email": "diti@uveg.edu.mx",            "avatar": "AD", "color": "#FF6B7280" },
+    { "id": "u-carlos", "name": "Dr. Carlos Méndez",              "role": "teacher",  "matricula": null,      "email": "cmendez@uveg.edu.mx",         "avatar": "CM", "color": "#FF6D28D9" },
+    { "id": "u-laura",  "name": "Ing. Laura Gómez",               "role": "teacher",  "matricula": null,      "email": "lgomez@uveg.edu.mx",          "avatar": "LG", "color": "#FF0EA5E9" },
+    { "id": "u-sofia",  "name": "Mtra. Sofía Ramírez",            "role": "teacher",  "matricula": null,      "email": "sramirez@uveg.edu.mx",        "avatar": "SR", "color": "#FF10B981" },
+    { "id": "u-pedro",  "name": "Lic. Pedro Sandoval",            "role": "teacher",  "matricula": null,      "email": "psandoval@uveg.edu.mx",       "avatar": "PS", "color": "#FFF59E0B" },
+    { "id": "u-ana",    "name": "Ana Sofía Aguilar Ruiz",         "role": "student",  "matricula": "22003456","email": "22003456@uveg.edu.mx",        "avatar": "AA", "color": "#FF7C3AED", "group": "MAT-101-A" },
+    { "id": "u-bryan",  "name": "Bryan Cruz Martínez",            "role": "student",  "matricula": "22003457","email": "22003457@uveg.edu.mx",        "avatar": "BC", "color": "#FF2563EB", "group": "MAT-101-A" },
+    { "id": "u-camila", "name": "Camila Morales López",           "role": "student",  "matricula": "22003458","email": "22003458@uveg.edu.mx",        "avatar": "CM", "color": "#FF0EA5E9", "group": "MAT-101-B" },
+    { "id": "u-diego",  "name": "Diego Lara Hernández",           "role": "student",  "matricula": "22003459","email": "22003459@uveg.edu.mx",        "avatar": "DL", "color": "#FF10B981", "group": "MAT-101-B" },
+    { "id": "u-elena",  "name": "Elena García Torres",            "role": "student",  "matricula": "22003460","email": "22003460@uveg.edu.mx",        "avatar": "EG", "color": "#FFF59E0B", "group": "MAT-101-C" }
+  ],
+  "classes": [
+    { "id": "MAT-101",    "title": "Matemáticas I",     "teacherId": "u-carlos", "semester": "2026-2", "progressByStudent": { "u-ana": 1.0,  "u-bryan": 0.82, "u-camila": 0.77, "u-diego": 0.65, "u-elena": 0.71 }, "isLive": true },
+    { "id": "PROG-WEB",   "title": "Programación Web",  "teacherId": "u-laura",  "semester": "2026-2", "progressByStudent": { "u-ana": 0.75 }, "isLive": false, "nextAt": "2026-11-26T10:00:00Z" },
+    { "id": "BD",         "title": "Base de Datos",     "teacherId": "u-sofia",  "semester": "2026-2", "progressByStudent": { "u-ana": 0.60 }, "isLive": false, "nextAt": "2026-11-27T14:00:00Z" },
+    { "id": "DISENO-DIG", "title": "Diseño Digital",    "teacherId": "u-pedro",  "semester": "2026-2", "progressByStudent": { "u-ana": 0.90 }, "isLive": false, "nextAt": "2026-11-28T08:00:00Z" }
+  ],
+  "sessions": [
+    {
+      "id": "ses-mat101-001",
+      "classId": "MAT-101",
+      "startedAt": "2026-11-25T08:10:00Z",
+      "code": "MT101",
+      "status": "live",
+      "pencil": { "holderId": "u-carlos", "leaseExpiresAt": null, "leaseEpoch": 3 },
+      "participants": [
+        { "userId": "u-carlos", "micOn": true,  "camOn": true,  "handRaised": false, "inCall": true },
+        { "userId": "u-ana",    "micOn": false, "camOn": false, "handRaised": false, "inCall": true },
+        { "userId": "u-bryan",  "micOn": false, "camOn": true,  "handRaised": false, "inCall": true },
+        { "userId": "u-camila", "micOn": true,  "camOn": true,  "handRaised": false, "inCall": true },
+        { "userId": "u-diego",  "micOn": false, "camOn": false, "handRaised": true,  "inCall": true },
+        { "userId": "u-elena",  "micOn": false, "camOn": true,  "handRaised": false, "inCall": true },
+        { "userId": "u-laura",  "micOn": false, "camOn": false, "handRaised": false, "inCall": false }
+      ],
+      "countConnected": 54,
+      "countLimit": 60,
+      "scene": "fixtures/strokes_mat101.json"
+    }
+  ],
+  "grace": { "pingTimeoutMs": 12000, "reclaimPencilMs": 15000, "rosterGraceMs": 60000, "rejoinWindowMs": 900000, "retentionMs": 300000, "ladderMs": [500, 1000, 2000, 4000, 8000, 8000, 8000], "jitter": 0.2 }
+}

@@ -1,0 +1,38 @@
+name: PizarraApp
+options:
+  bundleIdPrefix: mx.uveg.aulavirtual
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+packages:
+  PizarraKit:
+    path: Packages/PizarraKit
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    ENABLE_USER_SCRIPT_SANDBOXING: false
+targets:
+  PizarraApp:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: PizarraKit
+        products: [DesignSystem, CoreKit, Domain, Data, BoardKit, FeatureAuth, FeatureClasses, FeatureClassRoom]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Aula Virtual
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mx.uveg.aulavirtual.pizarra
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+schemes:
+  PizarraApp:
+    build: { targets: { PizarraApp: all } }
+    run: { config: Debug }

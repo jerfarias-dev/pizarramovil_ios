@@ -1,0 +1,21 @@
+image: macos  # runner propio de macOS del grupo; ver README si no hay runner macOS
+
+stages: [build, test]
+
+variables:
+  SCHEME: PizarraApp
+  XCODEPROJ: PizarraApp.xcodeproj
+
+build:ios:
+  stage: build
+  script:
+    - xcodegen generate
+    - xcodebuild -project "$XCODEPROJ" -scheme "$SCHEME"
+        -destination 'generic/platform=iOS Simulator' build
+  tags: [macos]
+
+test:domain:
+  stage: test
+  script:
+    - swift test --package-path Packages/PizarraKit   # escalerola, lápiz, cola offline, idempotencia
+  tags: [macos]

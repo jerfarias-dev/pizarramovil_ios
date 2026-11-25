@@ -1,0 +1,41 @@
+{
+  "meta": {
+    "world": [2048, 1152],
+    "note": "Escena MAT-101 'Ecuación cuadrática' estilizada a partir del mockup. En F2 el RECORDER del canvas real la reemplaza por trazos grabados (strokeRecorder export -> fixture)."
+  },
+  "sceneBaseSeq": 120,
+  "current": 1,
+  "pages": [
+    { "index": 1, "objects": [
+      { "type": "text", "id": "t1", "authorId": "u-carlos", "content": "Ecuación cuadrática", "x": 200, "y": 250, "color": "#FF111827", "size": 84, "style": "hand" },
+      { "type": "stroke", "id": "s1", "authorId": "u-carlos", "tool": "pen", "color": "#FF6D28D9", "width": 7, "points": [[200,322],[320,318],[460,321],[600,317],[780,320]] },
+      { "type": "text", "id": "t2", "authorId": "u-carlos", "content": "ax² + bx + c = 0", "x": 230, "y": 400, "color": "#FF111827", "size": 64, "style": "hand" },
+      { "type": "stroke", "id": "s2", "authorId": "u-carlos", "tool": "rect", "color": "#FF6D28D9", "width": 5, "points": [[150,500],[660,500],[660,760],[150,760],[150,500]] },
+      { "type": "text", "id": "t3", "authorId": "u-carlos", "content": "x = (−b ± √(b²−4ac)) / 2a", "x": 200, "y": 570, "color": "#FF111827", "size": 58, "style": "hand" },
+      { "type": "text", "id": "t4", "authorId": "u-carlos", "content": "Donde:", "x": 150, "y": 800, "color": "#FF111827", "size": 48, "style": "hand" },
+      { "type": "stroke", "id": "s3", "authorId": "u-carlos", "tool": "pen", "color": "#FF6D28D9", "width": 9, "points": [[185,845],[187,847],[188,849],[186,851],[184,849],[184,846]] },
+      { "type": "text", "id": "t5", "authorId": "u-carlos", "content": "a ≠ 0", "x": 215, "y": 830, "color": "#FF111827", "size": 44, "style": "hand" },
+      { "type": "stroke", "id": "s4", "authorId": "u-carlos", "tool": "pen", "color": "#FF6D28D9", "width": 9, "points": [[185,905],[187,907],[188,909],[186,911],[184,909],[184,906]] },
+      { "type": "text", "id": "t6", "authorId": "u-carlos", "content": "b, c ∈ ℝ", "x": 215, "y": 890, "color": "#FF111827", "size": 44, "style": "hand" },
+      { "type": "stroke", "id": "s5", "authorId": "u-carlos", "tool": "pen", "color": "#FF6D28D9", "width": 9, "points": [[185,965],[187,967],[188,969],[186,971],[184,969],[184,966]] },
+      { "type": "text", "id": "t7", "authorId": "u-carlos", "content": "b² − 4ac : discriminante", "x": 215, "y": 950, "color": "#FF111827", "size": 44, "style": "hand" },
+      { "type": "stroke", "id": "s6", "authorId": "u-carlos", "tool": "line", "color": "#FF111827", "width": 5, "points": [[880,700],[1180,700],[1420,700],[1600,700],[1600,700]] },
+      { "type": "stroke", "id": "s7", "authorId": "u-carlos", "tool": "line", "color": "#FF111827", "width": 5, "points": [[1240,900],[1240,700],[1240,480],[1240,300]] },
+      { "type": "stroke", "id": "s8", "authorId": "u-carlos", "tool": "pen", "color": "#FF2563EB", "width": 6, "points": [[955,270],[991,372],[1027,466],[1063,543],[1099,606],[1135,655],[1171,691],[1207,712],[1245,720],[1281,712],[1317,691],[1353,655],[1389,606],[1425,543],[1461,466],[1497,372],[1535,270]] },
+      { "type": "stroke", "id": "s9", "authorId": "u-carlos", "tool": "pen", "color": "#FF2563EB", "width": 10, "points": [[1101,716],[1104,720],[1109,721],[1111,717],[1108,713],[1103,713]] },
+      { "type": "stroke", "id": "s10", "authorId": "u-carlos", "tool": "pen", "color": "#FF2563EB", "width": 10, "points": [[1366,716],[1369,720],[1374,721],[1376,717],[1373,713],[1368,713]] },
+      { "type": "stroke", "id": "s11", "authorId": "u-carlos", "tool": "pen", "color": "#FFDC2626", "width": 10, "points": [[1241,716],[1244,720],[1249,721],[1251,717],[1248,713],[1243,713]] },
+      { "type": "stroke", "id": "s12", "authorId": "u-carlos", "tool": "pen", "color": "#FFDC2626", "width": 5, "points": [[1480,880],[1400,820],[1320,770],[1268,742],[1280,760],[1262,738]] },
+      { "type": "text", "id": "t8", "authorId": "u-carlos", "content": "Vértice: (xᵥ, yᵥ)", "x": 1420, "y": 900, "color": "#FFDC2626", "size": 46, "style": "hand" },
+      { "type": "stroke", "id": "s13", "authorId": "u-carlos", "tool": "pen", "color": "#FF6D28D9", "width": 4, "points": [[820,210],[850,190],[830,240],[870,225]] },
+      { "type": "stroke", "id": "s14", "authorId": "u-carlos", "tool": "pen", "color": "#FF6D28D9", "width": 4, "points": [[130,610],[110,640],[140,600],[125,580]] }
+    ] },
+    { "index": 2, "objects": [
+      { "type": "text", "id": "t20", "authorId": "u-carlos", "content": "Ejemplo: 2x² − 4x − 6 = 0", "x": 200, "y": 250, "color": "#FF111827", "size": 64, "style": "hand" },
+      { "type": "stroke", "id": "s20", "authorId": "u-carlos", "tool": "pen", "color": "#FF2563EB", "width": 6, "points": [[300,520],[500,520],[700,520]] }
+    ] },
+    { "index": 3, "objects": [] },
+    { "index": 4, "objects": [] },
+    { "index": 5, "objects": [] }
+  ]
+}

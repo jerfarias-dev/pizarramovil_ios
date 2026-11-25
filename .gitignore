@@ -1,0 +1,24 @@
+# Xcode
+*.xcodeproj/xcuserdata
+*.xcworkspace/xcuserdata
+xcuserdata/
+DerivedData/
+build/
+*.moved-aside
+*.xccheckout
+*.xcscmblueprint
+# XcodeGen genera el .xcodeproj desde project.yml (fuente de verdad)
+PizarraApp.xcodeproj/
+
+# SwiftPM
+.build/
+.swiftpm/
+Package.resolved
+
+# macOS
+.DS_Store
+
+# Simulador / claves
+*.xcresult
+*.dSYM.zip
+*.ipa

@@ -1,0 +1,247 @@
+# AsyncAPI — Pizarrón Colaborativo Aula Virtual
+# Owner: equipo MÓVIL (draft) · Aprobación: backend + web · v0.3 (2026-11-25)
+# Transporte: WebSocket (wss://) · Envolucro único Envelope · 3 canales lógicos por socket.
+# v0.3 añade protocolo offline/reconexión: doc.ack, conn.resume, session.grace,
+# presence.reconnecting, op.rejected(SESSION_EXPIRED), stroke.interrupted.
+
+asyncapi: 3.0.0
+info:
+  title: Aula Virtual — Pizarrón y Sesión en Vivo
+  version: 0.3.0
+  description: >
+    Contrato tiempo real entre clientes (iOS nativo, Android nativo, web React) y backend.
+    El mundo del tablero usa coordenadas normalizadas 2048x1152 ("world space"): los
+    clientes escalan con SU propia cámara (zoom/pan/páginas); NUNCA envían píxeles de pantalla.
+    El LÁPIZ es un token de turno validado en servidor: ninguna operación de dibujo se
+    acepta sin ser el holder vigente (la autenticación del canal NO basta).
+
+servers:
+  development:
+    host: "{wsBackendHost}"
+    pathname: /v1/ws/sessions/{sessionId}
+    protocol: wss
+    variables:
+      wsBackendHost: { default: localhost:8080 }
+      sessionId: { default: ses-mat101-001 }
+
+channels:
+  doc:
+    address: doc
+    description: "Canal CONFIABLE y secuenciado. Todo lo que altera la escena o el lápiz."
+    messages:
+      in:   { $ref: "#/components/messages/DocIn" }
+      out:  { $ref: "#/components/messages/DocOut" }
+  ephemeral:
+    address: ephemeral
+    description: "Best-effort último-valor-gana. Se descartan updates obsoletos; jamás persisten."
+    messages:
+      in:   { $ref: "#/components/messages/EphemeralIn" }
+      out:  { $ref: "#/components/messages/EphemeralOut" }
+  control:
+    address: control
+    description: "Ciclo de vida de sesión/resync (auth ya hecha en HTTP antes de abrir el WS)."
+    messages:
+      in:   { $ref: "#/components/messages/ControlIn" }
+      out:  { $ref: "#/components/messages/ControlOut" }
+
+operations:
+  # ---------------- CLIENTE → SERVIDOR (doc) ----------------
+  client.strokeBegin: { action: send, channel: { $ref: "#/channels/doc" },
+    summary: "Iniciar trazo. Solo si soy pencil.holder; si no, op.rejected.",
+    messages: [{ payload: { $ref: "#/components/schemas/StrokeBegin" } }] }
+  client.strokePoints: { action: send, channel: { $ref: "#/channels/doc" },
+    summary: "Delta de puntos (coalescidos y decimados; 4–16 ptos/paquete a ~30Hz).",
+    messages: [{ payload: { $ref: "#/components/schemas/StrokePoints" } }] }
+  client.strokeEnd: { action: send, channel: { $ref: "#/channels/doc" },
+    messages: [{ payload: { $ref: "#/components/schemas/StrokeEnd" } }] }
+  client.objectOp: { action: send, channel: { $ref: "#/channels/doc" },
+    summary: "shape.create / text.set / erase / object.move — mismas reglas de lápiz.",
+    messages: [{ payload: { $ref: "#/components/schemas/ObjectOp" } }] }
+  client.undo: { action: send, channel: { $ref: "#/channels/doc" },
+    summary: "Undo propio (solo mis operaciones; el servidor resuelve el modelo).",
+    messages: [{ payload: { $ref: "#/components/schemas/UndoOp" } }] }
+  client.pageOp: { action: send, channel: { $ref: "#/channels/doc" },
+    summary: "page.add / page.delete / page.goto (goto replicado: todos siguen la página).",
+    messages: [{ payload: { $ref: "#/components/schemas/PageOp" } }] }
+
+  # ---------------- SERVIDOR → CLIENTES (doc) ----------------
+  server.docBroadcast: { action: send, channel: { $ref: "#/channels/doc" },
+    summary: "Rebroadcast de toda op validada, con seq de sesión asignado + authorId.",
+    messages: [{ payload: { $ref: "#/components/schemas/DocOutPayload" } }] }
+  server.docAck: { action: send, channel: { $ref: "#/channels/doc" },
+    summary: "ACK por lote (cada ~250ms o N eventos): purga la cola offline del cliente.",
+    messages: [{ payload: { $ref: "#/components/schemas/DocAck" } }] }
+  server.opRejected: { action: send, channel: { $ref: "#/channels/doc" },
+    summary: "Rechazo de op (NOT_PENCIL_HOLDER, SESSION_EXPIRED, SCENE_STALE...).",
+    messages: [{ payload: { $ref: "#/components/schemas/OpRejected" } }] }
+  server.snapshot: { action: send, channel: { $ref: "#/channels/doc" },
+    summary: "Escena completa (pages + objects + seqBase) para resync/entrada tardía.",
+    messages: [{ payload: { $ref: "#/components/schemas/Snapshot" } }] }
+
+  # ---------------- EPHEMERAL (ambas direcciones) ----------------
+  client.presenceEphemeral: { action: send, channel: { $ref: "#/channels/ephemeral" },
+    summary: "cursor.move (si tengo lápiz o en clase), presence.update {micOn,camOn,handRaised}.",
+    messages: [{ payload: { $ref: "#/components/schemas/PresenceUpdate" } }] }
+  server.ephemeralBroadcast: { action: send, channel: { $ref: "#/channels/ephemeral" },
+    summary: "Cursores/presencia/reacciones de TODOS (incluye presence.reconnecting).",
+    messages: [{ payload: { $ref: "#/components/schemas/EphemeralOutPayload" } }] }
+
+  # ---------------- CONTROL ----------------
+  client.sessionResume: { action: send, channel: { $ref: "#/channels/control" },
+    summary: "Tras reconectar: auth(token) en handshake + resume{lastAckedSeq}.",
+    messages: [{ payload: { $ref: "#/components/schemas/SessionResume" } }] }
+  client.pencilOp: { action: send, channel: { $ref: "#/channels/control" },
+    summary: "pencil.take / pencil.release / pencil.renew / (maestro) pencil.grant|revoke.",
+    messages: [{ payload: { $ref: "#/components/schemas/PencilOp" } }] }
+  server.controlEvents: { action: send, channel: { $ref: "#/channels/control" },
+    summary: "session.join|leave, pencil.granted|denied|released|expired, session.grace,
+             session.paused, call.participants, error.*",
+    messages: [{ payload: { $ref: "#/components/schemas/ControlOutPayload" } }] }
+
+components:
+  messages:
+    DocIn:       { payload: { $ref: "#/components/schemas/EnvelopeDoc" } }
+    DocOut:      { payload: { $ref: "#/components/schemas/EnvelopeDoc" } }
+    EphemeralIn: { payload: { $ref: "#/components/schemas/EnvelopeEph" } }
+    EphemeralOut:{ payload: { $ref: "#/components/schemas/EnvelopeEph" } }
+    ControlIn:   { payload: { $ref: "#/components/schemas/EnvelopeCtl" } }
+    ControlOut:  { payload: { $ref: "#/components/schemas/EnvelopeCtl" } }
+
+  schemas:
+    WorldPoint:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items: { type: integer, minimum: -32768, maximum: 32767 }
+      description: "[x,y] en world space 2048x1152; deltas cuantizados si aplica."
+
+    EnvelopeBase:
+      type: object
+      required: [v, ch, type, sid, ts, c]
+      properties:
+        v:    { type: integer, const: 1 }
+        ch:   { enum: [doc, ephemeral, control] }
+        type: { type: string, description: "p.ej. stroke.points, pencil.granted" }
+        sid:  { type: string, description: "sessionId" }
+        ts:   { type: integer, format: int64, description: "epoch ms del emisor (ver ClockSync)" }
+        c:    { type: string, description: "clientId estable por instalación (p.ej. ios-8f21)" }
+        clientMsgId: { type: string, description: "UUID op (IDEMPOTENCIA anti-duplicado en re-flush)" }
+        seq:  { type: integer, format: int64, description: "asignado por SERVIDOR en canal doc (orden total)" }
+
+    EnvelopeDoc: { allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { ch: { const: doc } } } ] }
+    EnvelopeEph: { allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { ch: { const: ephemeral } }, required: [t] } ] }
+    EnvelopeCtl: { allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { ch: { const: control } } } ] }
+
+    StrokeBegin:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties:
+          d: { type: object, required: [strokeId, tool, color, width, start],
+               properties:
+                 strokeId: { type: string }
+                 tool:     { enum: [pen, highlighter, eraser, line, rect, circle, text] }
+                 color:    { type: string, description: "#AARRGGBB" }
+                 width:    { type: number }
+                 page:     { type: integer }
+                 start:    { $ref: "#/components/schemas/WorldPoint" } } } ] }
+
+    StrokePoints:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties:
+          d: { type: object, required: [strokeId, delta],
+               properties:
+                 strokeId: { type: string }
+                 delta:    { type: array, items: { $ref: "#/components/schemas/WorldPoint" },
+                             description: "4–16 pts coalescidos+decimados (RDP)" }
+                 interrupted: { type: boolean, default: false,
+                             description: "true si la conexión cayó a mitad: el receptor renderiza el trazo tal cual quedó" } } } ] }
+
+    StrokeEnd:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties:
+          d: { type: object, required: [strokeId],
+               properties: { strokeId: { type: string },
+                             bbox: { type: array, items: { type: integer } } } } } ] }
+
+    ObjectOp:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { d: { type: object, description: "op:{shape.create|text.set|erase|object.move|board.clear}, payload polimórfico por op" } } } ]
+
+    UndoOp:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { d: { type: object, required: [dir],
+               properties: { dir: { enum: [undo, redo] }, targetClientMsgId: { type: string } } } } } ]
+
+    PageOp:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { d: { type: object, required: [op],
+               properties: { op: { enum: [page.add, page.delete, page.goto] }, index: { type: integer } } } } } ]
+
+    DocOutPayload: { allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { required: [seq], properties: { d: { type: object } } } ] }
+
+    DocAck:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties:
+          d: { type: object, required: [ackedSeq, ackedClientMsgIds],
+               properties:
+                 ackedSeq: { type: integer, format: int64, description: "todo clienteMsgId con op <= ackedSeq queda confirmado: purga cola offline" }
+                 ackedClientMsgIds: { type: array, items: { type: string } } } } ]
+
+    OpRejected:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties:
+          d: { type: object, required: [code, targetClientMsgId],
+               properties:
+                 code: { enum: [NOT_PENCIL_HOLDER, SESSION_EXPIRED, SCENE_STALE, RATE_LIMITED] }
+                 targetClientMsgId: { type: string } } } ]
+
+    Snapshot:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties:
+          d: { type: object, required: [sceneBaseSeq, pages],
+               properties:
+                 sceneBaseSeq: { type: integer, format: int64 }
+                 pencil: { $ref: "#/components/schemas/PencilState" }
+                 pages: { type: array, items: { type: object,
+                   properties: { index: { type: integer }, objects: { type: array, items: { type: object } } } } } } } ] }
+
+    PresenceUpdate:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { d: { type: object,
+          properties:
+            cursor: { type: array, items: { type: integer } }
+            micOn: { type: boolean }
+            camOn: { type: boolean }
+            handRaised: { type: boolean } } } } ]
+
+    EphemeralOutPayload: { allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { reconnecting: { type: boolean } } } ] }
+
+    SessionResume:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { d: { type: object, required: [lastAckedSeq],
+               properties:
+                 lastAckedSeq: { type: integer, format: int64 }
+                 mode: { enum: [diff, snapshot], description: "propuesta del cliente; el servidor decide" } } } } ]
+
+    PencilOp:
+      allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { d: { type: object, required: [op],
+               properties:
+                 op: { enum: [pencil.take, pencil.release, pencil.renew, pencil.grant, pencil.revoke] }
+                 targetUserId: { type: string, description: "para grant/revoke del maestro" }
+                 leaseEpoch: { type: integer, description: "idempotencia de reclaim" } } } } ]
+
+    PencilState:
+      type: object
+      properties:
+        holderId: { type: [string, "null"] }
+        leaseExpiresAt: { type: [integer, "null"], format: int64 }
+        leaseEpoch: { type: integer }
+
+    ControlOutPayload: { allOf: [ { $ref: "#/components/schemas/EnvelopeBase" },
+      { properties: { d: { type: object,
+          description: "pencil.granted|denied|released|expired | session.join|leave | session.grace{rosterMs,pencilReclaimMs,retentionMs,rejoinWindowMs} | session.paused|resumed | call.participants[]" } } } ] }
