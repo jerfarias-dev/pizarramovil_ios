@@ -32,6 +32,7 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
     private var task: URLSessionWebSocketTask?
     private var readTask: Task<Void, Never>?
     private var pingTask: Task<Void, Never>?
+    private var handshakeTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
     private var linkUp = false
     private var socketId = ""
@@ -66,21 +67,33 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
                             URLQueryItem(name: "version", value: "1.0")]
         let t = URLSession.shared.webSocketTask(with: comps.url ?? cfg.reverbWs)
         task = t; t.resume(); linkUp = true
+        handshakeTask?.cancel()
+        handshakeTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            await self?.handshakeTimedOut(source: t)
+        }
         readTask?.cancel()
         readTask = Task { [weak self] in
             while !Task.isCancelled {
                 do {
                     let msg = try await t.receive()
-                    if case .string(let s) = msg { await self?.handleFrame(s) }
+                    if case .string(let s) = msg { await self?.handleFrame(s, source: t) }
                 } catch {
-                    await self?.linkDied()
+                    await self?.linkDied(source: t)
                     return
                 }
             }
         }
     }
 
-    private func handleFrame(_ raw: String) async {
+    private func handshakeTimedOut(source: URLSessionWebSocketTask) async {
+        guard task === source, !handshakeDone else { return }
+        await linkDied(source: source)
+        source.cancel(with: .goingAway, reason: nil)
+    }
+
+    private func handleFrame(_ raw: String, source: URLSessionWebSocketTask) async {
+        guard task === source else { return }
         guard let obj = ReverbWire.dict(raw), let event = obj["event"] as? String else { return }
         let dataStr = obj["data"] as? String
         switch event {
@@ -108,22 +121,33 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
         default: firstConnect = true
         }
         if !firstConnect { await runEffects(await machine.handle(.retryResult(success: true))) }
-        if resumingPending {
-            resumingPending = false
-            if let obj = try? await getJSON("api/board/\(sessionId)/events?after=\(lastSeq)"),
-               let arr = obj["events"] as? [[String: Any]] {
-                for e in arr {
-                    if let ev = ReverbWire.mapEventDict(e) { await deliver(ev) }
-                }
+        do {
+            let session = try await getJSON("api/sessions/\(sessionId)")
+            if let event = ReverbWire.decode(event: "pencil-state",
+                                             dataRaw: ReverbWire.str(session)) { await deliver(event) }
+            if let event = ReverbWire.decode(event: "session-status",
+                                             dataRaw: ReverbWire.str(session)) { await deliver(event) }
+            if resumingPending {
+                resumingPending = false
+                try await catchUp()
+            }
+            try await flushQueue()
+            guard linkUp, handshakeDone else { return }
+            handshakeTask?.cancel()
+            if case .expelled = await machine.phase { return }
+            if firstConnect { await runEffects(await machine.handle(.rejoinAccepted)) }
+            else { await runEffects(await machine.handle(.syncFinished(ok: true))) }
+        } catch {
+            if let source = task {
+                await linkDied(source: source)
+                source.cancel(with: .goingAway, reason: nil)
             }
         }
-        await flushQueue()
-        if firstConnect { out.yield(.phase(.connected)) }
-        else { await runEffects(await machine.handle(.syncFinished(ok: true))) }
     }
 
     private func subscribe(_ channelName: String) async {
         var req = URLRequest(url: cfg.api.appendingPathComponent("api/broadcasting/auth"))
+        req.timeoutInterval = 10
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(cfg.token)", forHTTPHeaderField: "Authorization")
@@ -142,7 +166,7 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
         pingTask?.cancel()
         pingTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(s))
+                do { try await Task.sleep(for: .seconds(s)) } catch { return }
                 guard let self else { return }
                 let frame = ReverbWire.str(["event": "pusher:ping", "data": "{}"])
                 try? await self.task?.send(.string(frame))
@@ -165,21 +189,13 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
         let body = docPayload(doc, clientMsgId: clientMsgId)
         if linkUp {
             do {
-                trace("post", doc)
-                let obj = try await postJSON("api/board/\(sessionId)/op", body)
-                if let seq = obj["seq"] as? Int {
-                    trace("ack", doc)
-                    lastSeq = max(lastSeq, Int64(seq))
-                    await queue.purge(ids: [clientMsgId])
-                }
-                if obj["rejected"] != nil {
-                    await queue.purge(ids: [clientMsgId])
-                    let code = (obj["rejected"] as? String) == "NOT_PENCIL_HOLDER"
-                        ? AppError.Kind.notPencilHolder : AppError.Kind.generic
-                    out.yield(.opRejected(code: code, targetClientMsgId: clientMsgId))
-                }
+                _ = try await publish(doc, clientMsgId: clientMsgId, body: body)
             } catch {
-                try? await enqueueAndPreview(doc, clientMsgId)
+                try await enqueueAndPreview(doc, clientMsgId)
+                if let source = task {
+                    await linkDied(source: source)
+                    source.cancel(with: .goingAway, reason: nil)
+                }
             }
         } else {
             try await enqueueAndPreview(doc, clientMsgId)
@@ -194,7 +210,7 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
 
     private func enqueueAndPreview(_ doc: DocEvent, _ clientMsgId: String) async throws {
         let encoded = DocEventCodec.encodeString(doc)
-        try? await queue.enqueue(QueuedDoc(clientMsgId: clientMsgId,
+        try await queue.enqueue(QueuedDoc(clientMsgId: clientMsgId,
                                             ts: Int64(Date().timeIntervalSince1970 * 1000), encoded: encoded))
         if case .strokeBegin = doc { out.yield(.doc(seq: -1, doc, authorId: me.id)) }
         else if case .strokePoints = doc { out.yield(.doc(seq: -1, doc, authorId: me.id)) }
@@ -215,7 +231,18 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
         case .pencilGrant(_, let t): (path, body) = ("api/board/\(sessionId)/pencil", ["action": "grant", "targetUserId": t])
         case .pencilRevoke(_, let t): (path, body) = ("api/board/\(sessionId)/pencil", ["action": "revoke", "targetUserId": t])
         case .sessionEnd: (path, body) = ("api/sessions/\(sessionId)/end", [:])
-        case .join, .leave: return
+        case .leave:
+            linkUp = false
+            handshakeDone = false
+            retryTask?.cancel()
+            handshakeTask?.cancel()
+            pingTask?.cancel()
+            readTask?.cancel()
+            task?.cancel(with: .goingAway, reason: nil)
+            task = nil
+            out.finish()
+            return
+        case .join: return
         case .resume(let s):
             lastSeq = max(lastSeq, s); return
         }
@@ -235,11 +262,12 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
         open(resuming: true)
     }
 
-    private func linkDied() async {
-        guard linkUp else { return }
+    private func linkDied(source: URLSessionWebSocketTask) async {
+        guard task === source, linkUp else { return }
         linkUp = false; task = nil; handshakeDone = false
         let ph = await machine.phase
-        if case .connected = ph { await runEffects(await machine.handle(.linkDown)) }
+        if case .idle = ph { await runEffects(await machine.handle(.linkDown)) }
+        else if case .connected = ph { await runEffects(await machine.handle(.linkDown)) }
         else if case .lagged = ph { await runEffects(await machine.handle(.linkDown)) }
         else { await runEffects(await machine.handle(.retryResult(success: false))) } // avanza escalerola
     }
@@ -248,9 +276,12 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
 
     private func deliver(_ ev: ServerEvent) async {
         switch ev {
-        case .doc(let seq, _, _): if seq > 0 { lastSeq = max(lastSeq, seq) }
-        case .ack(let seq, let ids):
-            lastSeq = max(lastSeq, seq)
+        case .doc(let seq, _, _):
+            if seq > 0 {
+                guard seq > lastSeq else { return }
+                lastSeq = seq
+            }
+        case .ack(_, let ids):
             await queue.purge(ids: Set(ids))
         case .opRejected(_, let t): await queue.purge(ids: [t])
         case .sessionStatus(let st):
@@ -262,17 +293,55 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
         out.yield(ev)
     }
 
-    private func flushQueue() async {
+    /// HTTP acknowledgements purge local messages. The resume cursor follows received document events.
+    private func publish(_ doc: DocEvent, clientMsgId: String,
+                         body: [String: Any]? = nil) async throws -> Bool {
+        trace("post", doc)
+        let obj = try await postJSON("api/board/\(sessionId)/op",
+                                     body ?? docPayload(doc, clientMsgId: clientMsgId))
+        if obj["seq"] is Int {
+            trace("ack", doc)
+            await queue.purge(ids: [clientMsgId])
+            return false
+        }
+        guard let reason = obj["rejected"] as? String else { throw HttpFail.status(0) }
+        await queue.purge(ids: [clientMsgId])
+        let code: AppError.Kind = reason == "NOT_PENCIL_HOLDER" ? .notPencilHolder
+            : (reason == "SESSION_EXPIRED" ? .sessionExpired : .generic)
+        out.yield(.opRejected(code: code, targetClientMsgId: clientMsgId))
+        return true
+    }
+
+    private func catchUp() async throws {
+        while true {
+            let obj = try await getJSON("api/board/\(sessionId)/events?after=\(lastSeq)")
+            guard let events = obj["events"] as? [[String: Any]] else { throw HttpFail.status(0) }
+            let previous = lastSeq
+            for event in events {
+                if let decoded = ReverbWire.mapEventDict(event) { await deliver(decoded) }
+            }
+            if events.count < 500 { return }
+            guard lastSeq > previous else { throw HttpFail.status(0) }
+        }
+    }
+
+    private func flushQueue() async throws {
+        var rejected = false
         for item in await queue.items() {
             guard let doc = DocEventCodec.decodeString(item.encoded) else {
                 await queue.purge(ids: [item.clientMsgId]); continue
             }
-            do {
-                let obj = try await postJSON("api/board/\(sessionId)/op",
-                                             docPayload(doc, clientMsgId: item.clientMsgId))
-                if obj["rejected"] == nil { await queue.purge(ids: [item.clientMsgId]) }
-                if let seq = obj["seq"] as? Int { lastSeq = max(lastSeq, Int64(seq)) }
-            } catch { break }
+            let denied = try await publish(doc, clientMsgId: item.clientMsgId)
+            rejected = rejected || denied
+        }
+        if rejected {
+            // Replace any offline preview with the authoritative scene after a terminal rejection.
+            let scene = try await getJSON("api/sessions/\(sessionId)/scene")
+            if let snapshot = ReverbWire.decode(event: "snapshot", dataRaw: ReverbWire.str(scene)) {
+                lastSeq = (scene["sceneBaseSeq"] as? Int).map(Int64.init) ?? 0
+                out.yield(snapshot)
+                try await catchUp()
+            }
         }
     }
 
@@ -283,7 +352,7 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
             case .scheduleRetry(let d, _), .slowRetry(let d):
                 retryTask?.cancel()
                 retryTask = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(d))
+                    do { try await Task.sleep(for: .milliseconds(d)) } catch { return }
                     await self?.open(resuming: true)
                 }
             case .stopAll: retryTask?.cancel()
@@ -296,7 +365,8 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
     private enum HttpFail: Error { case status(Int) }
 
     private func postJSON(_ path: String, _ payload: [String: Any]) async throws -> [String: Any] {
-        var req = URLRequest(url: cfg.api.appendingPathComponent(path))
+        var req = URLRequest(url: URL(string: path, relativeTo: cfg.api.appendingPathComponent("/"))!)
+        req.timeoutInterval = 10
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(cfg.token)", forHTTPHeaderField: "Authorization")
@@ -305,13 +375,19 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
         guard let http = resp as? HTTPURLResponse else { throw HttpFail.status(0) }
         let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if http.statusCode >= 500 { throw HttpFail.status(http.statusCode) } // red/5xx → reintento por máquina
-        return obj // 4xx es respuesta de negocio (rejected/validation): NO reintentar
+        if http.statusCode == 408 || http.statusCode == 429 { throw HttpFail.status(http.statusCode) }
+        if http.statusCode >= 400 && obj["rejected"] == nil {
+            throw HttpFail.status(http.statusCode)
+        }
+        return obj
     }
 
     private func getJSON(_ path: String) async throws -> [String: Any] {
-        var req = URLRequest(url: cfg.api.appendingPathComponent(path))
+        var req = URLRequest(url: URL(string: path, relativeTo: cfg.api.appendingPathComponent("/"))!)
         req.setValue("Bearer \(cfg.token)", forHTTPHeaderField: "Authorization")
-        let (data, _) = try await URLSession.shared.data(for: req)
+        req.timeoutInterval = 10
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw HttpFail.status(0) }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
     }
 }
