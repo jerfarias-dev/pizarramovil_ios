@@ -27,6 +27,8 @@ final class CrossDeviceTests: XCTestCase {
     }
 
     func testCrossDeviceLiveDrawing() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: "/tmp/cross_requested"),
+                          "Ejecuta qa/cross_device_demo.py para coordinar Android e iOS")
         let app = XCUIApplication()
         app.launchArguments = ["--uitest", "--qa-chrome-always", "--api", "http://127.0.0.1:8081",
                                "--backend-reverb", "ws://127.0.0.1:6001/app/pizarra"]
