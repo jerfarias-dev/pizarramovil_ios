@@ -194,8 +194,14 @@ private func boardImage(_ bmp: BoardBitmap) -> Image {
 public enum BoardLatency {
     public static let enabled = CommandLine.arguments.contains("--qa-latency")
     private static let log = Logger(subsystem: "mx.uveg.pizarra.qa", category: "latency")
+    private static let lock = NSLock()
+    private static var recorded: Set<String> = []
 
     public static func record(_ stage: String, _ strokeId: String) {
+        lock.lock()
+        let first = recorded.insert(stage + ":" + strokeId).inserted
+        lock.unlock()
+        guard first else { return }
         let ms = Int64(Date().timeIntervalSince1970 * 1000)
         log.notice("PIZARRA_LATENCY \(stage, privacy: .public) \(strokeId, privacy: .public) \(ms, privacy: .public)")
     }

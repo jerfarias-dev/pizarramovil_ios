@@ -24,6 +24,6 @@ let package = Package(
         .target(name: "FeatureAuth", dependencies: ["Domain", "DesignSystem", "CoreKit"]),
         .target(name: "FeatureClasses", dependencies: ["Domain", "DesignSystem", "CoreKit"]),
         .target(name: "FeatureClassRoom", dependencies: ["Domain", "BoardKit", "Data", "DesignSystem", "CoreKit"]),
-        .testTarget(name: "DomainTests", dependencies: ["Domain", "Data", "CoreKit", "BoardKit"], path: "Tests/DomainTests"),
+        .testTarget(name: "DomainTests", dependencies: ["Domain", "Data", "CoreKit", "BoardKit", "FeatureClassRoom"], path: "Tests/DomainTests"),
     ]
 )

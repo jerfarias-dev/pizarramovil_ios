@@ -62,7 +62,7 @@ public final class ClassRoomViewModel: ObservableObject {
         }
     }
 
-    deinit { eventTask?.cancel() }
+    deinit { eventTask?.cancel(); batchTimer?.cancel() }
 
     private func consume(_ stream: AsyncStream<ServerEvent>) async {
         for await ev in stream {
@@ -134,6 +134,10 @@ public final class ClassRoomViewModel: ObservableObject {
     public var viewSize: CGSize = CGSize(width: 1200, height: 800) { didSet { camera.updateFit(viewSize) } }
     private var netBuffer: [WorldPoint] = []
     private var openStrokeId: String?
+    private var actualDraft: [WorldPoint] = []
+    private var sentFirstSegment = false
+    private var batchTimer: Task<Void, Never>?
+    private var strokeSendTail: Task<Void, Never>?
 
     /// 0.25% del ancho del world (5.1 unidades) — mismo epsilon que web/Android.
     public static let rdpEpsilonWorld: CGFloat = 5.1
@@ -148,14 +152,25 @@ public final class ClassRoomViewModel: ObservableObject {
         openPreviewId = sid
         store.draft = [w]
         netBuffer = [w]
-        Task { try? await channel.send(
-            doc: .strokeBegin(strokeId: sid, authorId: me.id, tool: tool, color: color,
-                              width: width, page: store.scene.current, start: w),
-            clientMsgId: UUID().uuidString) }
+        if isLiveBackend {
+            actualDraft = [w]
+            sentFirstSegment = false
+            sendStroke(.strokeBegin(strokeId: sid, authorId: me.id, tool: tool, color: color,
+                                    width: width, page: store.scene.current, start: w))
+        } else {
+            Task { try? await channel.send(
+                doc: .strokeBegin(strokeId: sid, authorId: me.id, tool: tool, color: color,
+                                  width: width, page: store.scene.current, start: w),
+                clientMsgId: UUID().uuidString) }
+        }
     }
 
     public func samplerChange(coalesced: [CGPoint], predicted: [CGPoint]) {
         guard canDraw, openStrokeId != nil else { return }
+        if isLiveBackend {
+            changeLiveStroke(coalesced: coalesced, predicted: predicted)
+            return
+        }
         let ws = (coalesced + predicted).map { camera.screenToWorld($0, in: viewSize) }
         var draft = store.draft
         for w in ws {
@@ -182,6 +197,17 @@ public final class ClassRoomViewModel: ObservableObject {
 
     public func samplerEnd(_ viewPt: CGPoint) {
         guard openStrokeId != nil else { return }
+        if isLiveBackend {
+            let end = camera.screenToWorld(viewPt, in: viewSize)
+            if actualDraft.last != end { actualDraft.append(end); netBuffer.append(end) }
+            flushLivePoints()
+            let sid = openStrokeId!
+            openStrokeId = nil
+            actualDraft = []
+            store.draft = []
+            sendStroke(.strokeEnd(strokeId: sid))
+            return
+        }
         let sid = openStrokeId!
         openStrokeId = nil
         store.draft = []
@@ -195,6 +221,51 @@ public final class ClassRoomViewModel: ObservableObject {
         }
         netBuffer = []
         Task { try? await channel.send(doc: .strokeEnd(strokeId: sid), clientMsgId: UUID().uuidString) }
+    }
+
+    private func sendStroke(_ event: DocEvent) {
+        let previous = strokeSendTail
+        let channel = channel
+        strokeSendTail = Task {
+            await previous?.value
+            try? await channel.send(doc: event, clientMsgId: UUID().uuidString)
+        }
+    }
+
+    private func changeLiveStroke(coalesced: [CGPoint], predicted: [CGPoint]) {
+        for point in coalesced.map({ camera.screenToWorld($0, in: viewSize) }) {
+            if let last = actualDraft.last,
+               abs(point.x - last.x) + abs(point.y - last.y) < 2 {
+                continue
+            }
+            actualDraft.append(point)
+            netBuffer.append(point)
+        }
+        // Predictions are replaced each callback and never enter the network buffer.
+        store.draft = actualDraft + predicted.map { camera.screenToWorld($0, in: viewSize) }
+        if (!sentFirstSegment && actualDraft.count >= 2) || netBuffer.count >= 8 {
+            flushLivePoints()
+        } else if actualDraft.count >= 2 && !netBuffer.isEmpty && batchTimer == nil {
+            batchTimer = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
+                self?.batchTimer = nil
+                self?.flushLivePoints()
+            }
+        }
+    }
+
+    private func flushLivePoints() {
+        batchTimer?.cancel()
+        batchTimer = nil
+        guard let sid = openStrokeId, !netBuffer.isEmpty else { return }
+        let points = netBuffer
+        netBuffer = []
+        let reduced = InkGeometry.simplify(points.map { CGPoint(x: Double($0.x), y: Double($0.y)) },
+                                           epsilon: Self.rdpEpsilonWorld)
+            .map { WorldPoint(Int32($0.x), Int32($0.y)) }
+        sentFirstSegment = true
+        if BoardLatency.enabled { BoardLatency.record("flush", sid) }
+        sendStroke(.strokePoints(strokeId: sid, delta: reduced, interrupted: !isLiveNow))
     }
 
     private var isLiveNow: Bool {

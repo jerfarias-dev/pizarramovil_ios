@@ -1,6 +1,7 @@
 import Foundation
 import Domain
 import CoreKit
+import OSLog
 
 /// Transporte MODO LARAVEL 13 (+Reverb). Misma interfaz `RealtimeChannel` que mock/ws → UI intacta.
 ///  • RECIBE: Reverb por WS (pusher protocol) — server events `op/pencil-state/session-status/…`
@@ -149,14 +150,25 @@ public actor LaravelHttpReverbChannel: RealtimeChannel {
         }
     }
 
+    private let latencyLog = Logger(subsystem: "mx.uveg.pizarra.qa", category: "latency")
+    private let measureLatency = ProcessInfo.processInfo.arguments.contains("--qa-latency")
+
+    private func trace(_ stage: String, _ event: DocEvent) {
+        guard measureLatency, case .strokePoints(let sid, _, _) = event else { return }
+        let ms = Int64(Date().timeIntervalSince1970 * 1000)
+        latencyLog.notice("PIZARRA_LATENCY \(stage, privacy: .public) \(sid, privacy: .public) \(ms, privacy: .public)")
+    }
+
     // MARK: publicar
 
     public func send(doc: DocEvent, clientMsgId: String) async throws {
         let body = docPayload(doc, clientMsgId: clientMsgId)
         if linkUp {
             do {
+                trace("post", doc)
                 let obj = try await postJSON("api/board/\(sessionId)/op", body)
                 if let seq = obj["seq"] as? Int {
+                    trace("ack", doc)
                     lastSeq = max(lastSeq, Int64(seq))
                     await queue.purge(ids: [clientMsgId])
                 }
