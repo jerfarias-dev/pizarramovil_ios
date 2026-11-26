@@ -1,6 +1,7 @@
 import SwiftUI
 import Domain
 import DesignSystem
+import OSLog
 #if canImport(UIKit)
 import UIKit
 typealias BoardBitmap = UIImage
@@ -24,20 +25,23 @@ public struct LayeredBoardView: View {
     var lastColor: String
     var lastWidth: Double
     var cursorLabels: [String: String]
+    var latencyUserId: String?
 
     public init(store: SceneStore, camera: Camera, canDraw: Bool, pencilOnly: Bool,
                 onBegin: @escaping (CGPoint) -> Void,
                 onChange: @escaping ([CGPoint], [CGPoint]) -> Void,
                 onEnd: @escaping (CGPoint) -> Void,
                 lastColor: String, lastWidth: Double,
-                cursorLabels: [String: String] = [:]) {
+                cursorLabels: [String: String] = [:], latencyUserId: String? = nil) {
         self.store = store; self.camera = camera; self.canDraw = canDraw; self.pencilOnly = pencilOnly
         self.onBegin = onBegin; self.onChange = onChange; self.onEnd = onEnd
         self.lastColor = lastColor; self.lastWidth = lastWidth; self.cursorLabels = cursorLabels
+        self.latencyUserId = latencyUserId
     }
 
     @State private var committed: BoardBitmap?
     @State private var committedRevision = -1
+    @State private var committedTraceIds: [String] = []
 
     private let quality: CGFloat = 1.5   // raster 1.5× world (memoria ≈22MB/ pág actual)
 
@@ -63,10 +67,14 @@ public struct LayeredBoardView: View {
                 }
                 // capa 2 + 3
                 Canvas { ctx, _ in
+                    for id in committedTraceIds { BoardLatency.record("draw", id) }
                     ctx.translateBy(x: ox, y: oy); ctx.scaleBy(x: s, y: s)
                     for stroke in store.activeRemote.values {
                         ctx.stroke(InkPath.strokePath(stroke), with: .color(hexA(stroke.colorARGB)),
                                    style: StrokeStyle(lineWidth: stroke.width, lineCap: .round, lineJoin: .round))
+                        if let latencyUserId, stroke.authorId != latencyUserId, stroke.points.count >= 2 {
+                            BoardLatency.record("draw", stroke.id)
+                        }
                     }
                     if store.draft.count >= 2 {
                         ctx.stroke(InkPath.previewPath(store.draft), with: .color(hexA(lastColor)),
@@ -107,7 +115,8 @@ public struct LayeredBoardView: View {
 
     @MainActor
     private func raster() {
-        let pageView = PageCanvasView(objects: store.currentPage?.objects ?? [],
+        let objects = store.currentPage?.objects ?? []
+        let pageView = PageCanvasView(objects: objects,
                                       width: CGFloat(BoardScene.worldWidth),
                                       height: CGFloat(BoardScene.worldHeight),
                                       colorProvider: { hexA($0) })
@@ -121,6 +130,13 @@ public struct LayeredBoardView: View {
         let img = renderer.nsImage
         #endif
         if let img {
+            if let latencyUserId {
+                committedTraceIds = objects.compactMap { object in
+                    guard case .stroke(let stroke) = object, stroke.authorId != latencyUserId,
+                          stroke.id.hasPrefix("s-\(stroke.authorId)-") else { return nil }
+                    return stroke.id
+                }
+            }
             committed = img
             committedRevision = store.commitRevision
         }
@@ -172,4 +188,15 @@ private func boardImage(_ bmp: BoardBitmap) -> Image {
     #else
     return Image(nsImage: bmp)
     #endif
+}
+
+/// Marcadores QA correlacionados por strokeId con el emulador Android.
+public enum BoardLatency {
+    public static let enabled = CommandLine.arguments.contains("--qa-latency")
+    private static let log = Logger(subsystem: "mx.uveg.pizarra.qa", category: "latency")
+
+    public static func record(_ stage: String, _ strokeId: String) {
+        let ms = Int64(Date().timeIntervalSince1970 * 1000)
+        log.notice("PIZARRA_LATENCY \(stage, privacy: .public) \(strokeId, privacy: .public) \(ms, privacy: .public)")
+    }
 }

@@ -78,6 +78,9 @@ public final class ClassRoomViewModel: ObservableObject {
                 toast = s == .paused ? "Clase pausada: el docente se desconectó"
                         : (s == .ended ? "La clase ha finalizado" : "Clase reanudada")
             case .doc(_, let e, let author):
+                if BoardLatency.enabled, author != meId, case .strokePoints(let id, _, _) = e {
+                    BoardLatency.record("receive", id)
+                }
                 if case .pageOp(.goto, let idx) = e, author != me.id {
                     toast = "El docente cambió a página \(idx)"
                 }
@@ -140,6 +143,7 @@ public final class ClassRoomViewModel: ObservableObject {
         let w = camera.screenToWorld(viewPt, in: viewSize)
         strokeCounter += 1
         let sid = "s-\(me.id)-\(strokeCounter)"
+        if BoardLatency.enabled { BoardLatency.record("start", sid) }
         openStrokeId = sid
         openPreviewId = sid
         store.draft = [w]

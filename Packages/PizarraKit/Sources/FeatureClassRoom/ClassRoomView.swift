@@ -116,7 +116,8 @@ public struct ClassRoomView: View {
                                  },
                                  lastColor: vm.color, lastWidth: vm.width,
                                  cursorLabels: Dictionary(uniqueKeysWithValues:
-                                    vm.cursorsVisible.map { ($0, vm.nameFor($0)) }))
+                                    vm.cursorsVisible.map { ($0, vm.nameFor($0)) }),
+                                 latencyUserId: BoardLatency.enabled ? vm.meId : nil)
                     .onAppear { vm.viewSize = geo.size }
                     .onChange(of: geo.size) { vm.viewSize = $0 }
 

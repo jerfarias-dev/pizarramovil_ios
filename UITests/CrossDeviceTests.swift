@@ -32,6 +32,8 @@ final class CrossDeviceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest", "--qa-chrome-always", "--api", "http://127.0.0.1:8081",
                                "--backend-reverb", "ws://127.0.0.1:6001/app/pizarra"]
+        let measureLatency = FileManager.default.fileExists(atPath: "/tmp/cross_measure_latency")
+        if measureLatency { app.launchArguments.append("--qa-latency") }
         app.launch()
         let student = app.buttons["demoStudent"]
         XCTAssertTrue(student.waitForExistence(timeout: 15))
@@ -68,7 +70,7 @@ final class CrossDeviceTests: XCTestCase {
 
         let start = stats.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.55))
         let end = stats.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.45))
-        start.press(forDuration: 0.4, thenDragTo: end)
+        start.press(forDuration: measureLatency ? 0.01 : 0.4, thenDragTo: end)
         waitFor("El trazo local de Ana no apareció") { count() == baseline + 4 }
         try marker("ios_sent_stroke")
         waitMarker("cross_captured")
