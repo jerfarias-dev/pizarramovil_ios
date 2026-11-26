@@ -24,6 +24,7 @@ targets:
       properties:
         CFBundleDisplayName: Aula Virtual
         UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: Aula Virtual usa la red local para conectarse al servidor de pruebas del pizarrón.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true   # demo de curso: backend dev local en http/ws
         UISupportedInterfaceOrientations:

@@ -119,24 +119,28 @@ public struct ClassRoomView: View {
                                     vm.cursorsVisible.map { ($0, vm.nameFor($0)) }))
                     .onAppear { vm.viewSize = geo.size }
                     .onChange(of: geo.size) { vm.viewSize = $0 }
-                    .accessibilityIdentifier("board")
 
                 // sidebar flotante delgada (plan §5.3)
-                VStack(spacing: AVSpacing.xs) {
-                    toolButton("scribble", "pen")
-                    toolButton("eraser", "eraser")
-                    toolButton("textformat", "text")
-                    toolButton("rectangle", "rect")
-                    toolButton("circle", "circle")
-                    toolButton("line.diagonal", "line")
-                    Divider()
-                    toolButton("arrow.uturn.backward", "undo")
-                    Divider()
-                    Image(systemName: "square.and.arrow.up").frame(width: 34, height: 34)
-                        .foregroundStyle(AVColor.inkMuted)
-                        .onTapGesture { exportURL = vm.exportRecording(); showExport = true }
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: AVSpacing.xs) {
+                        toolButton("scribble", "pen")
+                        toolButton("eraser", "eraser")
+                        toolButton("textformat", "text")
+                        toolButton("rectangle", "rect")
+                        toolButton("circle", "circle")
+                        toolButton("line.diagonal", "line")
+                        Divider()
+                        toolButton("arrow.uturn.backward", "undo")
+                        Divider()
+                        Image(systemName: "square.and.arrow.up").frame(width: 34, height: 34)
+                            .foregroundStyle(AVColor.inkMuted)
+                            .onTapGesture { exportURL = vm.exportRecording(); showExport = true }
+                    }
+                    .frame(width: 34)
+                    .padding(8)
                 }
-                .padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: AVRadius.control))
+                .frame(width: 50)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AVRadius.control))
                 .overlay(RoundedRectangle(cornerRadius: AVRadius.control).stroke(AVColor.cardStroke))
                 .padding(.leading, AVSpacing.s)
 

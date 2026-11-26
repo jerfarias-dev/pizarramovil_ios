@@ -37,7 +37,7 @@ final class FlowUITests: XCTestCase {
         // el fixture tiene el lápiz en Carlos → Ana ve "Lápiz: ..." y NO finalizar
         XCTAssertTrue(pencil.label.hasPrefix("Lápiz:"), "lápiz debía estar en poder del docente, got: \(pencil.label)")
         XCTAssertFalse(app.buttons["qaEnd"].exists, "alumno no debe ver finalizar")
-        XCTAssertTrue(app.otherElements["board"].exists || app.children(matching: .any).count > 0)
+        XCTAssertTrue(app.descendants(matching: .any)["boardStats"].exists || app.children(matching: .any).count > 0)
     }
 
     func testB_OfflineQueueReconnect() throws {

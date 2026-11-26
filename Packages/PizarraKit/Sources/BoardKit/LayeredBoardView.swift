@@ -92,22 +92,29 @@ public struct LayeredBoardView: View {
                     .frame(width: size.width, height: size.height)
                     .allowsHitTesting(canDraw)
             }
-            .task(id: store.commitRevision) { await raster(size: size) }
+            .task(id: store.commitRevision) { raster() }
+            .accessibilityElement(children: .ignore)
+            .accessibilityIdentifier("boardStats")
+            .accessibilityLabel("\(trazoCount()) trazos")
             // pinch zoom global
             .gesture(MagnificationGesture().onChanged { camera.zoom(by: ($0 > 1 ? 1.01 : 0.99)) })
         }
     }
 
+    private func trazoCount() -> Int {
+        store.currentPage?.objects.count ?? 0
+    }
+
     @MainActor
-    private func raster(size: CGSize) async {
+    private func raster() {
         let pageView = PageCanvasView(objects: store.currentPage?.objects ?? [],
                                       width: CGFloat(BoardScene.worldWidth),
                                       height: CGFloat(BoardScene.worldHeight),
                                       colorProvider: { hexA($0) })
         let renderer = ImageRenderer(content: pageView.frame(
-            width: CGFloat(BoardScene.worldWidth) * quality,
-            height: CGFloat(BoardScene.worldHeight) * quality))
-        renderer.scale = 1.0   // tamaño final = frame(world × quality)
+            width: CGFloat(BoardScene.worldWidth),
+            height: CGFloat(BoardScene.worldHeight)))
+        renderer.scale = quality
         #if canImport(UIKit)
         let img = renderer.uiImage
         #else
