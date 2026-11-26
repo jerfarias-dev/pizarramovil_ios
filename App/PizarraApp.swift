@@ -28,7 +28,8 @@ final class AppModel: ObservableObject {
     }
     let auth: AuthRepository
     let classes: ClassRepository
-    lazy var authVM = AuthViewModel(auth: auth)
+    lazy var authVM = AuthViewModel(auth: auth,
+        registration: Self.backendReverb() == nil ? nil : auth as? RegistrationRepository)
     var users: [User] = []
 
     init() {

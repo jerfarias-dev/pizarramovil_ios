@@ -16,7 +16,7 @@ struct WireUser: Decodable {
 /// Repos HTTP contra el backend propio (Node, contrato v0.4).
 /// Misma interface que los mocks: al existir Laravel/Reverb solo cambia la URL base
 /// y la forma del login (ver contract/REVERB_MAPPING.md §7).
-public actor HttpAuthRepository: AuthRepository {
+public actor HttpAuthRepository: AuthRepository, RegistrationRepository {
     private let base: URL
     private let store: KeyValueStore
     private static let kToken = "auth.token"
@@ -27,15 +27,31 @@ public actor HttpAuthRepository: AuthRepository {
     public static func readToken(store: KeyValueStore) async -> String? { await store.get(kToken) }
 
     public func login(user: String, password: String, remember: Bool) async throws -> User {
-        var req = URLRequest(url: base.appendingPathComponent("api/login"))
+        try await authenticate("api/login", payload: ["email": user, "password": password],
+                               remember: remember)
+    }
+
+    public func register(name: String, email: String, matricula: String?, password: String,
+                         role: Role, remember: Bool) async throws -> User {
+        var payload = ["name": name, "email": email, "password": password, "role": role.rawValue]
+        payload["matricula"] = matricula
+        return try await authenticate("api/register", payload: payload, remember: remember)
+    }
+
+    private func authenticate(_ path: String, payload: [String: String], remember: Bool) async throws -> User {
+        var req = URLRequest(url: base.appendingPathComponent(path))
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["email": user, "password": password])
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw AppError(.generic, message: "sin respuesta") }
         guard (200...299).contains(http.statusCode) else {
-            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-                ?? "HTTP \(http.statusCode)"
+            let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let errors = body?["errors"] as? [String: [String]]
+            let firstError = ["name", "email", "matricula", "password", "role"]
+                .compactMap { errors?[$0]?.first }.first
+            let msg = firstError ?? body?["error"] as? String ?? "HTTP \(http.statusCode)"
             throw AppError(http.statusCode == 401 ? .unauthorized : .generic, message: msg, retryable: false)
         }
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -43,7 +59,7 @@ public actor HttpAuthRepository: AuthRepository {
               let uObj = obj["user"],
               let uData = try? JSONSerialization.data(withJSONObject: uObj),
               let u = try? JSONDecoder().decode(WireUser.self, from: uData)
-        else { throw AppError(.generic, message: "respuesta de login inválida") }
+        else { throw AppError(.generic, message: "respuesta de autenticación inválida") }
         await store.set(token, forKey: Self.kToken)
         await store.set(remember ? u.id : nil, forKey: Self.kUser)
         return u.toDomain()

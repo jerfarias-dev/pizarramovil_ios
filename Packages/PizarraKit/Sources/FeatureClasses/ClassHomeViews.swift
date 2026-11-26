@@ -73,6 +73,8 @@ public struct StudentHomeView: View {
                 case .error(let e):
                     VStack { Text(e.message).foregroundStyle(AVColor.leaveRed)
                         Button("Reintentar") { Task { await vm.load() } } }
+                case .data(let list) where list.isEmpty:
+                    Text("Aún no tienes clases asignadas.").foregroundStyle(AVColor.inkMuted)
                 case .data(let list):
                     LazyVStack(spacing: AVSpacing.s) {
                         ForEach(list) { c in
@@ -121,6 +123,8 @@ public struct TeacherHomeView: View {
                 switch vm.state {
                 case .loading, .idle: ProgressView().task { await vm.load() }
                 case .error(let e): Text(e.message).foregroundStyle(AVColor.leaveRed)
+                case .data(let list) where list.isEmpty:
+                    Text("Aún no tienes sesiones asignadas.").foregroundStyle(AVColor.inkMuted)
                 case .data(let list):
                     LazyVStack(spacing: AVSpacing.s) {
                         ForEach(list) { c in

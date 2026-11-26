@@ -92,6 +92,11 @@ public protocol AuthRepository: Sendable {
     func logout() async
 }
 
+public protocol RegistrationRepository: Sendable {
+    func register(name: String, email: String, matricula: String?, password: String,
+                  role: Role, remember: Bool) async throws -> User
+}
+
 public protocol ClassRepository: Sendable {
     func classes(for user: User) async throws -> [ClassCourse]
     func session(for classId: String) async throws -> LiveSession

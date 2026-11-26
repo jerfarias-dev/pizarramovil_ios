@@ -14,8 +14,12 @@ public final class AuthViewModel: ObservableObject {
     @Published public var state: UiState<User> = .idle
     @Published public var stateProbe = "idle"
     public let auth: AuthRepository
+    let registration: RegistrationRepository?
 
-    public init(auth: AuthRepository) { self.auth = auth }
+    public init(auth: AuthRepository, registration: RegistrationRepository? = nil) {
+        self.auth = auth
+        self.registration = registration
+    }
 
     public func login() async {
         state = .loading
@@ -47,6 +51,7 @@ public enum UiState<T: Equatable>: Equatable {
 
 public struct LoginView: View {
     @ObservedObject var vm: AuthViewModel
+    @State private var showsRegistration = false
     var onLogged: (User) -> Void
 
     public init(vm: AuthViewModel, onLogged: @escaping (User) -> Void) {
@@ -62,6 +67,14 @@ public struct LoginView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(AVColor.background)
+        }
+        .sheet(isPresented: $showsRegistration) {
+            if let registration = vm.registration {
+                RegistrationView(repository: registration, remember: vm.remember) { user in
+                    showsRegistration = false
+                    onLogged(user)
+                }
+            }
         }
         .onChange(of: vm.state) { newValue in
             if case .data(let u) = newValue { onLogged(u) }
@@ -142,6 +155,12 @@ public struct LoginView: View {
                 default:
                     PrimaryButton("Iniciar sesión") { Task { await vm.login() } }
                         .accessibilityIdentifier("loginButton")
+                }
+
+                if vm.registration != nil {
+                    Button("Crear cuenta") { showsRegistration = true }
+                        .accessibilityIdentifier("openRegistration")
+                        .disabled(vm.state == .loading)
                 }
 
                 HStack { Rectangle().fill(AVColor.cardStroke).frame(height: 1)
