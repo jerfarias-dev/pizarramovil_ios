@@ -6,8 +6,21 @@ final class CrossDeviceTests: XCTestCase {
         continueAfterFailure = false
     }
 
+    private var physicalRun: String? { ProcessInfo.processInfo.environment["PIZARRA_CROSS_RUN"] }
+
+    private func markerURL(_ name: String) -> URL {
+        if let run = physicalRun {
+            return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("pizarra-cross/" + run, isDirectory: true)
+                .appendingPathComponent(name)
+        }
+        return URL(fileURLWithPath: "/tmp/" + name)
+    }
+
     private func marker(_ name: String) throws {
-        try Data(name.utf8).write(to: URL(fileURLWithPath: "/tmp/\(name)"), options: .atomic)
+        let url = markerURL(name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(name.utf8).write(to: url, options: .atomic)
     }
 
     private func waitFor(_ message: String, timeout: TimeInterval = 30,
@@ -22,19 +35,23 @@ final class CrossDeviceTests: XCTestCase {
 
     private func waitMarker(_ name: String) {
         waitFor("Falta el marcador \(name)", timeout: 60) {
-            FileManager.default.fileExists(atPath: "/tmp/\(name)")
+            FileManager.default.fileExists(atPath: markerURL(name).path)
         }
     }
 
     func testCrossDeviceLiveDrawing() throws {
-        try XCTSkipUnless(FileManager.default.fileExists(atPath: "/tmp/cross_requested"),
+        try XCTSkipUnless(physicalRun != nil || FileManager.default.fileExists(atPath: "/tmp/cross_requested"),
                           "Ejecuta qa/cross_device_demo.py para coordinar Android e iOS")
+        if physicalRun != nil { try marker("cross_requested") }
+        let environment = ProcessInfo.processInfo.environment
+        let api = environment["PIZARRA_CROSS_API"] ?? "http://127.0.0.1:8081"
+        let reverb = environment["PIZARRA_CROSS_REVERB"] ?? "ws://127.0.0.1:6001/app/pizarra"
         let app = XCUIApplication()
-        app.launchArguments = ["--uitest", "--qa-chrome-always", "--api", "http://127.0.0.1:8081",
-                               "--backend-reverb", "ws://127.0.0.1:6001/app/pizarra"]
-        let measureLatency = FileManager.default.fileExists(atPath: "/tmp/cross_measure_latency")
+        app.launchArguments = ["--uitest", "--qa-chrome-always", "--api", api,
+                               "--backend-reverb", reverb]
+        let measureLatency = physicalRun == nil && FileManager.default.fileExists(atPath: "/tmp/cross_measure_latency")
         if measureLatency { app.launchArguments.append("--qa-latency") }
-        let sampleCount = Int((try? String(contentsOfFile: "/tmp/cross_latency_samples")) ?? "")
+        let sampleCount = physicalRun == nil ? Int((try? String(contentsOfFile: "/tmp/cross_latency_samples")) ?? "") : nil
         let androidCount = sampleCount ?? 3
         let iosCount = sampleCount ?? 1
         app.launch()
@@ -91,6 +108,10 @@ final class CrossDeviceTests: XCTestCase {
         waitFor("Los trazos de Ana no terminaron") {
             count() == baseline + androidCount + iosCount
         }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "iOS physical cross-device final"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
         try marker("ios_sent_stroke")
         waitMarker("cross_captured")
     }
