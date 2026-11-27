@@ -160,16 +160,8 @@ struct RootView: View {
         let vm = ClassesViewModel(user: user, repo: app.classes,
                                   onStart: { c in Task { await app.join(classId: c.id, user: user) } },
                                   onFinish: { _ in })
-        ZStack(alignment: .topTrailing) {
-            Group {
-                if user.role == .teacher { TeacherHomeView(vm: vm) }
-                else { StudentHomeView(vm: vm) }
-            }
-            Button { Task { await app.auth.logout(); app.route = .login } } label: {
-                Text("Salir")
-                    .font(.caption).padding(8)
-                    .background(AVColor.surface, in: Capsule())
-            }.buttonStyle(.plain).padding(12)
+        ClassesHomeView(vm: vm) {
+            Task { await app.auth.logout(); app.route = .login }
         }
     }
 }
@@ -182,7 +174,13 @@ struct PizarraApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(app: app)
-                .preferredColorScheme(.light)
+                .preferredColorScheme({
+                    #if DEBUG
+                    if CommandLine.arguments.contains("--qa-dark") { return ColorScheme.dark }
+                    if CommandLine.arguments.contains("--qa-light") { return ColorScheme.light }
+                    #endif
+                    return nil
+                }())
                 .task { await app.bootResume() }
         }
     }

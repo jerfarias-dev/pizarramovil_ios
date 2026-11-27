@@ -39,6 +39,8 @@ public enum AVColor {
         return Color(.sRGB, red: r, green: g, blue: b, opacity: a)
     }
     public static let brandPrimary = hex("#6D28D9")   // violeta CTA/logo
+    public static let brandInk = dyn("#6D28D9", "#C4B5FD")
+    public static let liveInk = dyn("#047857", "#6EE7B7")
     public static let brandPrimarySoft = hex("#7C3AED")
     public static let brandNavy = hex("#0F172A")      // headers/sidebars oscuros
     public static let brandNavySoft = hex("#172554")

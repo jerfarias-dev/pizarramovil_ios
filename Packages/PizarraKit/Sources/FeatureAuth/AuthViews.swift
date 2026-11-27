@@ -109,9 +109,9 @@ public struct LoginView: View {
             VStack(spacing: AVSpacing.l) {
                 VStack(spacing: 6) {
                     Image(systemName: "graduationcap.fill")
-                        .font(.system(size: 44)).foregroundStyle(AVColor.brandPrimary)
+                        .font(.system(size: 44)).foregroundStyle(AVColor.brandInk)
                     Text("Inicia sesión en tu cuenta")
-                        .font(AVFont.title(22)).foregroundStyle(AVColor.brandNavy)
+                        .font(AVFont.title(22)).foregroundStyle(AVColor.ink)
                 }.padding(.top, AVSpacing.xl)
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -142,7 +142,7 @@ public struct LoginView: View {
                         .font(AVFont.caption)
                     Spacer()
                     Button("¿Olvidaste tu contraseña?") {}.font(AVFont.caption)
-                        .foregroundStyle(AVColor.brandPrimary)
+                        .foregroundStyle(AVColor.brandInk)
                 }
 
                 Text(vm.stateProbe).font(AVFont.caption)
@@ -180,7 +180,7 @@ public struct LoginView: View {
                                 Text(acc.label).font(AVFont.caption)
                             }
                         }
-                        .buttonStyle(.plain).foregroundStyle(AVColor.brandNavySoft)
+                        .buttonStyle(.plain).foregroundStyle(AVColor.ink)
                         .accessibilityIdentifier(acc.role == .teacher ? "demoTeacher" : "demoStudent")
                     }
                 }

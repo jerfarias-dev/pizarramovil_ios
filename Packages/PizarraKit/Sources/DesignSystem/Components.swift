@@ -22,7 +22,7 @@ public struct PrimaryButton: View {
             .padding(.vertical, 14)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(style == .violet || style == .danger ? .white : AVColor.brandNavy)
+        .foregroundStyle(style == .violet || style == .danger ? .white : AVColor.ink)
         .background(background, in: RoundedRectangle(cornerRadius: AVRadius.control))
         .overlay(RoundedRectangle(cornerRadius: AVRadius.control).stroke(border, lineWidth: style == .outline ? 1.5 : 0))
     }
