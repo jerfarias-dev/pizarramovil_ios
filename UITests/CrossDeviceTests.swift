@@ -67,6 +67,11 @@ final class CrossDeviceTests: XCTestCase {
         let status = app.staticTexts["statusChip"]
         waitFor("Ana sin Reverb") { status.exists && status.label.contains("vivo") }
 
+        // Preparación manual: deja a Ana en la sala sin ejecutar gestos ni relevar el lápiz.
+        if physicalRun != nil, environment["PIZARRA_PREPARE_ONLY"] == "1" {
+            return
+        }
+
         let stats = app.descendants(matching: .any)["boardStats"]
         func count() -> Int {
             guard stats.exists else { return 0 }

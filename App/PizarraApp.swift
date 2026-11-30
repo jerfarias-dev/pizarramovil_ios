@@ -46,7 +46,15 @@ final class AppModel: ObservableObject {
 
     func bootResume() async {
         if CommandLine.arguments.contains("--uitest") { await auth.logout(); return }
-        if let u = await auth.resumeSession() { proceedHome(u) }
+        if let u = await auth.resumeSession() {
+            proceedHome(u)
+            #if DEBUG
+            let args = CommandLine.arguments
+            if let index = args.firstIndex(of: "--qa-open-class"), index + 1 < args.count {
+                await join(classId: args[index + 1], user: u)
+            }
+            #endif
+        }
     }
     func proceedHome(_ user: User) { currentUser = user; route = .home(user: user) }
     func goHome() {
