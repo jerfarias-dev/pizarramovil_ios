@@ -16,9 +16,15 @@ public final class AuthViewModel: ObservableObject {
     public let auth: AuthRepository
     let registration: RegistrationRepository?
 
-    public init(auth: AuthRepository, registration: RegistrationRepository? = nil) {
+    public let availableDemoAccounts: [(label: String, email: String, role: Role)]
+    public let demoTitle: String
+    private let demoPassword: String
+    public init(auth: AuthRepository, registration: RegistrationRepository? = nil,
+                demoAccounts: [(label: String, email: String, role: Role)] = AuthViewModel.demoAccounts,
+                demoPassword: String = "demo1234", demoTitle: String = "Cuentas demo (mock)") {
         self.auth = auth
         self.registration = registration
+        self.availableDemoAccounts = demoAccounts; self.demoPassword = demoPassword; self.demoTitle = demoTitle
     }
 
     public func login() async {
@@ -42,7 +48,7 @@ public final class AuthViewModel: ObservableObject {
         ("Ana Aguilar · Alumna", "22003456@uveg.edu.mx", .student),
         ("Dr. Carlos Méndez · Maestro", "cmendez@uveg.edu.mx", .teacher),
     ]
-    public func useDemo(_ e: String) { email = e; password = "demo1234" }
+    public func useDemo(_ e: String) { email = e; password = demoPassword }
 }
 
 public enum UiState<T: Equatable>: Equatable {
@@ -172,8 +178,8 @@ public struct LoginView: View {
 
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Cuentas demo (mock)").font(AVFont.caption).foregroundStyle(AVColor.inkMuted)
-                    ForEach(AuthViewModel.demoAccounts, id: \.email) { acc in
+                    Text(vm.demoTitle).font(AVFont.caption).foregroundStyle(AVColor.inkMuted)
+                    ForEach(vm.availableDemoAccounts, id: \.email) { acc in
                         Button { vm.useDemo(acc.email) } label: {
                             HStack {
                                 Image(systemName: acc.role == .teacher ? "person.and.video.fill" : "book.closed.fill")

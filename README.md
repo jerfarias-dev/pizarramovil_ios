@@ -98,8 +98,8 @@ por el de su API. `Origin` debe coincidir con un valor de `CORS_ORIGIN`; se exig
 en producción y no sustituye la cookie ni los permisos. El servidor debe usar
 `AUTH_DEV_USER=` vacío para probar autenticación real. La cookie debe llamarse
 `aula_session`; en producción usar HTTPS/WSS. Solo se persiste al marcar recordar.
-Los accesos rápidos de la demo original pertenecen a MOCK/Laravel: en este modo,
-introducir credenciales del backend Innovación (su seed: `profesor.demo` o
+Los accesos rápidos cambian a las cuentas del backend Innovación en este modo
+ (su seed: `profesor.demo` o
 `alumno.demo`, contraseña `Demo1234!`). No ejecutar su seed sobre datos compartidos.
 
 Las pruebas de contrato cubren cookies, errores, roles, coordenadas y observación.
@@ -108,3 +108,11 @@ La prueba real se habilita con `INNOVACION_API=http://127.0.0.1:4002` e
 Usa una base exclusiva con el seed demo: abre dos sockets como profesor, publica
 un trazo temporal, comprueba su recepción nativa y lo elimina. No usar esta prueba
 contra una clase real.
+
+Para preparar una sesión manual en un iPad, `InnovacionUITests/testPrepareManualClassroom`
+acepta `INNOVACION_UI_API` e `INNOVACION_UI_CLASSROOM` en el entorno del runner
+(`EnvironmentVariables` del `.xctestrun`). Inicia sesión como `profesor.demo`, abre
+el aula y comprueba el indicador vivo. Usa el acceso rápido de profesor de Innovación, que rellena sus credenciales demo.
+Al finalizar el test, se puede relanzar la app con los mismos argumentos y
+`--qa-open-class UUID_REAL_DEL_AULA --qa-chrome-always` para dejarla en la sala
+con la sesión recordada.

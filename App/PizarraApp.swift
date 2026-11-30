@@ -36,7 +36,13 @@ final class AppModel: ObservableObject {
     let auth: AuthRepository
     let classes: ClassRepository
     lazy var authVM = AuthViewModel(auth: auth,
-        registration: Self.innovacionMode || Self.backendReverb() == nil ? nil : auth as? RegistrationRepository)
+        registration: Self.innovacionMode || Self.backendReverb() == nil ? nil : auth as? RegistrationRepository,
+        demoAccounts: Self.innovacionMode ? [
+            ("Alumno demo · Innovación", "alumno.demo", .student),
+            ("Profesor demo · Innovación", "profesor.demo", .teacher)
+        ] : AuthViewModel.demoAccounts,
+        demoPassword: Self.innovacionMode ? "Demo1234!" : "demo1234",
+        demoTitle: Self.innovacionMode ? "Cuentas demo (Innovación)" : "Cuentas demo (mock)")
     var users: [User] = []
 
     init() {
