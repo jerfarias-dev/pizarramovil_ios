@@ -23,7 +23,7 @@ public struct ClassRoomView: View {
                 topBar
                     .opacity(chromeVisible ? 1 : 0).frame(height: chromeVisible ? nil : 0)
                 if vm.isInnovacion {
-                    Text("Pizarrón compartido · Un lienzo · Turnos con vencimiento")
+                    Text("Pizarrón compartido · \(vm.activeWebPage) · Turnos con vencimiento")
                         .font(.caption).foregroundStyle(Color.black).padding(6).frame(maxWidth: .infinity).background(Color.yellow.opacity(0.2))
                 }
                 boardArea

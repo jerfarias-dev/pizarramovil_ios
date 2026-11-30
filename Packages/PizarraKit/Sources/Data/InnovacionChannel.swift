@@ -7,17 +7,30 @@ struct InnovacionStroke: Codable, Equatable {
     let id: String, authorId: String, tool: String, color: String
     let width: Double
     var points: [Point]
+    var text: String? = nil
+    var fill: Bool? = nil
     func domain() throws -> InkStroke {
         let mapped: ToolType
         switch tool { case "pen": mapped = .pen; case "eraser": mapped = .eraser
+        case "text": mapped = .text
         case "line": mapped = .line; case "rectangle": mapped = .rect; case "ellipse": mapped = .circle
         default: throw AppError(.generic, message: "Herramienta no compatible") }
         guard width.isFinite, points.allSatisfy({ $0.x.isFinite && $0.y.isFinite && abs($0.x) < 10000 && abs($0.y) < 10000 }) else {
             throw AppError(.generic, message: "Coordenadas no válidas")
         }
-        return InkStroke(id: id, authorId: authorId, tool: mapped, colorARGB: "#FF" + color.dropFirst().uppercased(),
-            width: width * 1.28, points: points.map { WorldPoint(Int32(($0.x * 1.28).rounded()), Int32(($0.y * 1.28).rounded())) })
+        return InkStroke(id: id, authorId: authorId, tool: mapped, colorARGB: tool == "eraser" ? "#FFFFFFFF" : "#FF" + color.dropFirst().uppercased(),
+            width: width * 1.28, points: points.map { WorldPoint(Int32(($0.x * 1.28).rounded()), Int32(($0.y * 1.28).rounded())) }, fill: fill)
     }
+    func object() throws -> SceneObject {
+        if tool == "text" {
+            guard let first = points.first, let text else { throw AppError(.generic, message: "Texto inválido") }
+            return .text(TextObject(id:id,authorId:authorId,content:text,
+                x:Int32((first.x*1.28).rounded()),y:Int32((first.y*1.28).rounded()),
+                color:"#FF"+color.dropFirst().uppercased(),size:max(12,width*2)*1.28))
+        }
+        return .stroke(try domain())
+    }
+
 }
 
 /// Un socket por aula; previews por WS y trazos completos por HTTP idempotente con ACK.
@@ -43,6 +56,10 @@ public actor InnovacionChannel: RealtimeChannel {
     private var users: [String: User] = [:]
     private var redo: [InnovacionStroke] = []
     private var history: [String] = []
+    private var currentPageID = "p1"
+    private var pageGeneration = 0
+    public private(set) var activePageTitle = "Página 1"
+    public private(set) var canModerateBoard = false
     public init(me: User, sessionId: String, classroomID: String, api: InnovacionAPI, origin: String? = nil) {
         self.me = me; self.sessionId = sessionId; self.classroomID = classroomID; self.api = api; self.origin = origin
         users[me.id] = me
@@ -103,14 +120,10 @@ public actor InnovacionChannel: RealtimeChannel {
     }
     private func publishCommitted(_ s: InnovacionStroke, seq: Int64 = 0) throws {
         if completed.contains(s.id), strokes[s.id] == s { return }
-        if completed.contains(s.id) { out.yield(.doc(seq: seq, .erase(objectId: s.id), authorId: s.authorId)) }
-        let d = try s.domain(); guard let first = d.points.first else { return }
         strokes[s.id] = s; completed.insert(s.id)
-        out.yield(.doc(seq: seq, .strokeBegin(strokeId: s.id, authorId: s.authorId, tool: d.tool,
-            color: d.colorARGB, width: d.width, page: 1, start: first), authorId: s.authorId))
-        out.yield(.doc(seq: seq, .strokePoints(strokeId: s.id, delta: Array(d.points.dropFirst()), interrupted: false), authorId: s.authorId))
-        out.yield(.doc(seq: seq, .strokeEnd(strokeId: s.id), authorId: s.authorId))
+        out.yield(.objectUpsert(try s.object()))
     }
+
     private func presence(_ p: [String: Any], left: Bool = false) {
         guard let id = p["id"] as? String else { return }
         if let name = p["name"] as? String {
@@ -126,20 +139,29 @@ public actor InnovacionChannel: RealtimeChannel {
         func stroke(_ value: Any?) throws -> InnovacionStroke {
             try JSONDecoder().decode(InnovacionStroke.self, from: JSONSerialization.data(withJSONObject: value ?? [:]))
         }
+        if type.hasPrefix("whiteboard.stroke.") || type == "whiteboard.cleared",
+           let page = b["pageId"] as? String, page != currentPageID { return }
         switch type {
-        case "whiteboard.state":
+        case "whiteboard.state", "whiteboard.page.added", "whiteboard.page.switched", "whiteboard.page.removed":
+            currentPageID = b["currentPageId"] as? String ?? currentPageID
+            pageGeneration += 1
+            let pages = b["pages"] as? [[String:Any]] ?? []
+            activePageTitle = pages.first { $0["id"] as? String == currentPageID }?["title"] as? String ?? "Página 1"
+            if let teacher = b["teacherId"] as? String { canModerateBoard = me.role == .admin || teacher == me.id }
             let all = try (b["strokes"] as? [Any] ?? []).map { try stroke($0) }
             strokes = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) }); completed = Set(strokes.keys); local = [:]
             history = all.filter { $0.authorId == me.id }.map(\.id); redo = []
             out.yield(.doc(seq: 0, .snapshot(BoardScene(sceneBaseSeq: 0, current: 1,
-                pages: [ScenePage(index: 1, objects: try all.map { .stroke(try $0.domain()) })])), authorId: "server"))
+                pages: [ScenePage(index: 1, objects: try all.map { try $0.object() })])), authorId: "server"))
             if let p = b["pencil"] as? [String: Any] { readPencil(p) } else { emitPencil() }
             connected = true; out.yield(.phase(.connected))
         case "pencil.changed", "pencil.renewed": readPencil(b)
-        case "whiteboard.stroke.restored": try publishCommitted(stroke(b["stroke"]), seq: (b["seq"] as? NSNumber)?.int64Value ?? 0)
+        case "whiteboard.stroke.restored", "whiteboard.stroke.moved": try publishCommitted(stroke(b["stroke"]), seq: (b["seq"] as? NSNumber)?.int64Value ?? 0)
         case "whiteboard.stroke.started":
             let s = try stroke(b["stroke"]); guard !completed.contains(s.id), local[s.id] == nil else { return }
-            strokes[s.id] = s; let d = try s.domain(); guard let first = d.points.first else { return }
+            strokes[s.id] = s
+            if s.tool == "text" { out.yield(.objectUpsert(try s.object())); return }
+            let d = try s.domain(); guard let first = d.points.first else { return }
             out.yield(.doc(seq: 0, .strokeBegin(strokeId: s.id, authorId: s.authorId, tool: d.tool, color: d.colorARGB, width: d.width, page: 1, start: first), authorId: s.authorId))
         case "whiteboard.stroke.appended":
             guard let id = b["strokeId"] as? String, var s = strokes[id], !completed.contains(id), local[id] == nil else { return }
@@ -148,12 +170,13 @@ public actor InnovacionChannel: RealtimeChannel {
             let d = try s.domain(); out.yield(.doc(seq: 0, .strokePoints(strokeId: id, delta: Array(d.points.suffix(p.count)), interrupted: false), authorId: s.authorId))
         case "whiteboard.stroke.ended":
             guard let id = b["strokeId"] as? String, let s = strokes[id], !completed.contains(id) else { return }
-            completed.insert(id); out.yield(.doc(seq: 0, .strokeEnd(strokeId: id), authorId: s.authorId))
+            try publishCommitted(s)
         case "whiteboard.stroke.removed":
             guard let id = b["strokeId"] as? String else { return }
             strokes.removeValue(forKey: id); completed.remove(id)
             out.yield(.doc(seq: 0, .erase(objectId: id), authorId: e["senderId"] as? String ?? "server"))
         case "whiteboard.cleared":
+            pageGeneration += 1; history = []; redo = []
             strokes = [:]; completed = []; local = [:]
             out.yield(.doc(seq: 0, .snapshot(BoardScene(sceneBaseSeq: 0, current: 1, pages: [ScenePage(index: 1, objects: [])])), authorId: "server"))
         case "participants.snapshot": for p in b["participants"] as? [[String: Any]] ?? [] { presence(p) }
@@ -169,18 +192,23 @@ public actor InnovacionChannel: RealtimeChannel {
     }
     private func frame(_ type: String, _ data: [String: Any]) async throws {
         guard connected, let socket else { throw AppError(.netOffline, message: "Reconecta antes de dibujar") }
-        try await socket.send(.data(JSONSerialization.data(withJSONObject: ["type": type, "data": data])))
+        var payload = data
+        if type.hasPrefix("whiteboard.") { payload["pageId"] = currentPageID }
+        try await socket.send(.data(JSONSerialization.data(withJSONObject: ["type": type, "data": payload])))
     }
     private func wire(_ s: InnovacionStroke) throws -> [String: Any] {
         try JSONSerialization.jsonObject(with: JSONEncoder().encode(s)) as! [String: Any]
     }
     private func apply(_ body: [String: Any], clientMsgId: String) async throws {
         var response: Data?
+        var body = body; body["pageId"] = currentPageID
+        let generation = pageGeneration
         for attempt in 0..<2 {
             do { response = try await api.request("api/classrooms/\(classroomID)/whiteboard/op", method: "POST", body: body); break }
             catch let error as AppError { throw error }
             catch { if attempt == 1 { throw error }; try await Task.sleep(for: .milliseconds(250)) }
         }
+        guard generation == pageGeneration else { throw AppError(.generic,message:"La página cambió; vuelve a dibujar") }
         let root = try JSONSerialization.jsonObject(with: response!) as! [String: Any]
         let ack = root["data"] as! [String: Any]
         guard ack["clientMsgId"] as? String == clientMsgId, let seq = (ack["seq"] as? NSNumber)?.int64Value else { throw AppError(.generic, message: "Confirmación inválida") }

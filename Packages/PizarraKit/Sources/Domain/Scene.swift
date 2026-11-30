@@ -21,13 +21,15 @@ public struct InkStroke: Codable, Equatable, Sendable {
     public let colorARGB: String
     public let width: Double
     public var points: [WorldPoint]
+    /// Relleno recibido de la web; ausente mantiene el contorno de los transportes existentes.
+    public var fill: Bool?
     /// true si la conexión cayó a mitad (asyncapi stroke.points{interrupted})
     public var interrupted: Bool
 
     public init(id: String, authorId: String, tool: ToolType, colorARGB: String,
-                width: Double, points: [WorldPoint], interrupted: Bool = false) {
+                width: Double, points: [WorldPoint], interrupted: Bool = false, fill: Bool? = nil) {
         self.id = id; self.authorId = authorId; self.tool = tool; self.colorARGB = colorARGB
-        self.width = width; self.points = points; self.interrupted = interrupted
+        self.width = width; self.points = points; self.interrupted = interrupted; self.fill = fill
     }
 }
 

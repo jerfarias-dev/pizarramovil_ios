@@ -71,6 +71,7 @@ public struct LayeredBoardView: View {
                     for id in committedTraceIds { BoardLatency.record("draw", id) }
                     ctx.translateBy(x: ox, y: oy); ctx.scaleBy(x: s, y: s)
                     for stroke in store.transitionalStrokes(cachedIds: cachedStrokeIds, cachedRevision: committedRevision) {
+                        if stroke.fill == true { ctx.fill(InkPath.strokePath(stroke), with: .color(hexA(stroke.colorARGB))) }
                         ctx.stroke(InkPath.strokePath(stroke), with: .color(hexA(stroke.colorARGB)),
                                    style: StrokeStyle(lineWidth: stroke.width, lineCap: .round, lineJoin: .round))
                         if let latencyUserId, stroke.authorId != latencyUserId, stroke.points.count >= 2 {
@@ -172,6 +173,7 @@ public struct PageCanvasView: View {
             for obj in objects {
                 switch obj {
                 case .stroke(let s):
+                    if s.fill == true { ctx.fill(InkPath.strokePath(s), with: .color(colorProvider(s.colorARGB))) }
                     ctx.stroke(InkPath.strokePath(s), with: .color(colorProvider(s.colorARGB)),
                                style: StrokeStyle(lineWidth: s.width, lineCap: .round, lineJoin: .round))
                 case .text(let t):

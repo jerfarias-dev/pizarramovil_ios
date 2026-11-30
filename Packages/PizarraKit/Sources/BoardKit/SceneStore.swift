@@ -105,6 +105,12 @@ public final class SceneStore: ObservableObject {
             case .undo, .snapshot:
                 break // undo llega como evento inverso (erase/textSet) por el canal
             }
+        case .objectUpsert(let object):
+            let id: String
+            switch object { case .stroke(let s): id = s.id; case .text(let t): id = t.id }
+            activeRemote.removeValue(forKey: id); pendingLocal.removeValue(forKey: id)
+            messageStrokes = messageStrokes.filter { $0.value != id }
+            replaceObject(id: id, with: object); bump()
         case .pencil(let p, _):
             pencil = p
         case .ephemeral(let e):

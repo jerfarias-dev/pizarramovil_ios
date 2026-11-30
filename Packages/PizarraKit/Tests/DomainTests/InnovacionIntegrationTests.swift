@@ -71,6 +71,26 @@ final class InnovacionIntegrationTests: XCTestCase {
         XCTAssertTrue(InnovacionStrokeHit.contains(rect,point:WorldPoint(1000,500)))
         XCTAssertFalse(InnovacionStrokeHit.contains(rect,point:WorldPoint(500,500)))
     }
+    func testWebPagesTextFillAndMovement() async throws {
+        let u = User(id:"u",name:"Ana",role:.student,email:"",avatar:"",colorARGB:"#FF000000")
+        let ch = InnovacionChannel(me:u,sessionId:"s",classroomID:"c",api:api(InnovacionMemory()))
+        var it = ch.events().makeAsyncIterator()
+        try await ch.consume(Data(##"{"type":"whiteboard.state","data":{"currentPageId":"p1","pages":[{"id":"p1","title":"Álgebra"}],"strokes":[{"id":"txt","authorId":"p","tool":"text","color":"#2563eb","width":16,"text":"Clase web","points":[{"x":100,"y":50}]}]}}"##.utf8))
+        guard case .doc(_, .snapshot(let scene), _)? = await it.next(), case .text(let text) = scene.pages[0].objects[0] else { return XCTFail("Missing web text") }
+        XCTAssertEqual(text.content,"Clase web");XCTAssertEqual(text.x,128)
+        _ = await it.next();_ = await it.next()
+        try await ch.consume(Data(##"{"type":"whiteboard.stroke.restored","data":{"pageId":"p1","stroke":{"id":"r","authorId":"p","tool":"rectangle","fill":true,"color":"#2563eb","width":12,"points":[{"x":0,"y":0},{"x":100,"y":100}]}}}"##.utf8))
+        guard case .objectUpsert(.stroke(let rect))? = await it.next() else { return XCTFail("Missing filled shape") }
+        XCTAssertEqual(rect.fill,true);XCTAssertEqual(rect.width,15.36,accuracy:0.001)
+        try await ch.consume(Data(##"{"type":"whiteboard.page.switched","data":{"currentPageId":"p2","pages":[{"id":"p2","title":"Geometría"}],"strokes":[]}}"##.utf8))
+        guard case .doc(_, .snapshot(let next), _)? = await it.next() else { return XCTFail("Missing page switch") }
+        XCTAssertTrue(next.pages[0].objects.isEmpty);_ = await it.next();_ = await it.next()
+        let title = await ch.activePageTitle;XCTAssertEqual(title,"Geometría")
+        try await ch.consume(Data(##"{"type":"whiteboard.stroke.moved","data":{"pageId":"p2","stroke":{"id":"r","authorId":"p","tool":"rectangle","color":"#2563eb","width":4,"points":[{"x":200,"y":300},{"x":400,"y":500}]}}}"##.utf8))
+        guard case .objectUpsert(.stroke(let moved))? = await it.next() else { return XCTFail("Missing moved shape") }
+        XCTAssertEqual(moved.points.first,WorldPoint(256,384))
+    }
+
     func testUnknownRoleIsRejectedAndCoordinatesAreScaled() throws {
         let unknown = Data(##"{"id":"x","name":"X","email":"x@test","role":"owner"}"##.utf8)
         XCTAssertThrowsError(try JSONDecoder().decode(InnovacionUser.self, from: unknown).domain())
@@ -103,6 +123,15 @@ private actor InnovacionInbox {
     var scene: BoardScene?
     func receive(_ e: ServerEvent) {
         if case .phase(.connected) = e { connected = true }
+        if case .objectUpsert(let object) = e {
+            if scene == nil { scene = BoardScene(sceneBaseSeq:0,current:1,pages:[ScenePage(index:1,objects:[])]) }
+            let id: String
+            switch object { case .stroke(let s): id=s.id; case .text(let t): id=t.id }
+            scene!.pages[0].objects.removeAll { o in
+                switch o { case .stroke(let s): return s.id==id; case .text(let t): return t.id==id }
+            }
+            scene!.pages[0].objects.append(object)
+        }
         if case .doc(_, let event, _) = e {
             if scene == nil { scene = BoardScene(sceneBaseSeq: 0,current: 1,pages: [ScenePage(index: 1,objects: [])]) }
             if case .snapshot(let s) = event { scene = s }
@@ -148,7 +177,20 @@ extension InnovacionIntegrationTests {
             try await wait { await inbox.contains(nativeID, points: 2) }
             try await observer.send(doc: .erase(objectId: nativeID), clientMsgId: UUID().uuidString)
             try await wait { !(await inbox.contains(nativeID, points: 1)) }
-            let publisher = URLSession.shared.webSocketTask(with: try await api.socketRequest(classroomID: room, origin: nil))
+            // Web con cookie; móvil con Bearer: ambos entran a la misma sala.
+            var loginRequest = URLRequest(url:base.appendingPathComponent("api/auth/login"))
+            loginRequest.httpMethod="POST";loginRequest.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            loginRequest.httpBody=try JSONSerialization.data(withJSONObject:["login":"profesor.demo","password":"Demo1234!"])
+            let config=URLSessionConfiguration.ephemeral;config.httpShouldSetCookies=false
+            let webSession=URLSession(configuration:config)
+            let (_,loginResponse)=try await webSession.data(for:loginRequest)
+            let response=try XCTUnwrap(loginResponse as? HTTPURLResponse)
+            let cookies=HTTPCookie.cookies(withResponseHeaderFields:response.allHeaderFields as! [String:String],for:base)
+            XCTAssertFalse(cookies.isEmpty)
+            var webRequest=try await api.socketRequest(classroomID:room,origin:nil)
+            webRequest.setValue(nil,forHTTPHeaderField:"Authorization");webRequest.setValue(nil,forHTTPHeaderField:"X-Client")
+            webRequest.setValue(HTTPCookie.requestHeaderFields(with:cookies)["Cookie"],forHTTPHeaderField:"Cookie")
+            let publisher = webSession.webSocketTask(with:webRequest)
             publisher.resume()
             defer { publisher.cancel(with: .goingAway, reason: nil) }
             // El hub emite participantes y luego el estado del pizarrón antes de aceptar los trazos.
@@ -169,6 +211,33 @@ extension InnovacionIntegrationTests {
             try await wait { await inbox.contains(id, points: 2) }
             try await send("whiteboard.stroke.removed", ["strokeId": id])
             try await wait { !(await inbox.contains(id, points: 1)) }
+            let textID="text-"+UUID().uuidString,shapeID="shape-"+UUID().uuidString
+            try await send("whiteboard.stroke.restored",["stroke":["id":textID,"authorId":user.id,"tool":"text","text":"Web y móvil","color":"#2563eb","width":16,"points":[["x":100,"y":50]]]])
+            try await send("whiteboard.stroke.restored",["stroke":["id":shapeID,"authorId":user.id,"tool":"rectangle","fill":true,"color":"#16a34a","width":12,"points":[["x":300,"y":100],["x":500,"y":300]]]])
+            try await wait {
+                let scene=await inbox.scene
+                return scene?.pages.flatMap(\.objects).contains { if case .text(let t)=$0 { return t.id==textID && t.content=="Web y móvil" };return false } == true
+            }
+            try await wait { await inbox.contains(shapeID,points:2) }
+            try await send("whiteboard.page.add",["title":"Página web QA"])
+            try await wait { await observer.activePageTitle == "Página web QA" }
+            let raw=try await api.request("api/classrooms/\(room)/whiteboard")
+            let data=(try JSONSerialization.jsonObject(with:raw) as! [String:Any])["data"] as! [String:Any]
+            let page=try XCTUnwrap(data["currentPageId"] as? String)
+            let pageStroke="page-"+UUID().uuidString
+            try await observer.send(doc:.strokeBegin(strokeId:pageStroke,authorId:user.id,tool:.pen,color:"#FF2563EB",width:5.12,page:1,start:WorldPoint(10,20)),clientMsgId:UUID().uuidString)
+            try await observer.send(doc:.strokePoints(strokeId:pageStroke,delta:[WorldPoint(100,200)],interrupted:false),clientMsgId:UUID().uuidString)
+            try await observer.send(doc:.strokeEnd(strokeId:pageStroke),clientMsgId:UUID().uuidString)
+            try await wait { await inbox.contains(pageStroke,points:2) }
+            try await send("whiteboard.page.remove",["pageId":page])
+            try await wait {
+                let scene=await inbox.scene
+                return scene?.pages.flatMap(\.objects).contains { if case .text(let t)=$0 { return t.id==textID };return false } == true
+            }
+            try await send("whiteboard.stroke.removed",["strokeId":textID])
+            try await send("whiteboard.stroke.removed",["strokeId":shapeID])
+            try await wait { !(await inbox.contains(shapeID,points:1)) }
+
         } catch {
             consume.cancel(); await observer.simulateLinkDrop(); await auth.logout(); throw error
         }

@@ -4,6 +4,19 @@ import Data
 import BoardKit
 
 final class ContinuousInkTests: XCTestCase {
+    @MainActor func testRemoteObjectUpdateKeepsLocalDraftAndPendingInk() {
+        let store=SceneStore(scene:BoardScene(sceneBaseSeq:0,current:1,pages:[ScenePage(index:1,objects:[])]))
+        let local=InkStroke(id:"local",authorId:"me",tool:.pen,colorARGB:"#FF000000",width:6,points:[WorldPoint(0,0),WorldPoint(10,10)])
+        store.retainLocal(local,page:1);store.draft=[WorldPoint(30,30),WorldPoint(40,40)]
+        let remote=TextObject(id:"web",authorId:"teacher",content:"Clase",x:100,y:100,color:"#FF000000",size:32)
+        store.apply(.objectUpsert(.text(remote)))
+        store.apply(.objectUpsert(.text(remote)))
+        XCTAssertEqual(store.currentPage?.objects.count,1)
+        XCTAssertEqual(store.pendingLocal.count,1);XCTAssertEqual(store.draft.count,2)
+        store.apply(.objectUpsert(.stroke(local)))
+        XCTAssertTrue(store.pendingLocal.isEmpty);XCTAssertEqual(store.currentPage?.objects.count,2)
+    }
+
     @MainActor func testPendingEchoAndRasterHandoffNeverLoseOrDuplicateStroke() throws {
         let store = SceneStore(scene: try Fixtures.loadScene())
         let stroke = InkStroke(id: "continuous", authorId: "a", tool: .pen, colorARGB: "#FF000000",

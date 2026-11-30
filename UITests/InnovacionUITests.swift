@@ -52,6 +52,31 @@ final class InnovacionUITests: XCTestCase {
             while count() != before + 1 && Date() < deadline { Thread.sleep(forTimeInterval:0.25) }
             XCTAssertEqual(count(),before+1,"El trazo del iPad no se confirmó")
         }
+        if env["INNOVACION_UI_WEB_INTEROP"] == "1" {
+            let board=app.descendants(matching:.any)["boardStats"]
+            func count() -> Int { Int(board.label.split(separator:" ").first ?? "") ?? 0 }
+            func until(_ message:String,_ probe:()->Bool) {
+                let deadline=Date().addingTimeInterval(120)
+                while !probe() && Date()<deadline { Thread.sleep(forTimeInterval:0.25) }
+                XCTAssertTrue(probe(),message)
+            }
+            let baseline=count()
+            print("WEB_MOBILE_READY baseline=\(baseline)")
+            until("El iPad no recibió línea, texto y figura web") { count()==baseline+3 }
+            let first=XCTAttachment(screenshot:app.screenshot());first.name="Web y móvil página 1";first.lifetime = .keepAlways;add(first)
+            print("WEB_MOBILE_WEB_OBJECTS_RECEIVED")
+            let page2=app.staticTexts.matching(NSPredicate(format:"label CONTAINS %@","Página 2")).firstMatch
+            until("El iPad no siguió el cambio de página web") { page2.exists && count()==0 }
+            print("WEB_MOBILE_PAGE_CHANGED")
+            until("El iPad no recibió el trazo Android en página 2") { count()==1 }
+            print("WEB_MOBILE_ANDROID_RECEIVED")
+            let pencil=app.buttons["pencilButton"]
+            until("Falta ceder el lápiz al alumno") { pencil.label.contains("Soltar") }
+            board.coordinate(withNormalizedOffset:CGVector(dx:0.3,dy:0.6)).press(forDuration:0.2,
+                thenDragTo:board.coordinate(withNormalizedOffset:CGVector(dx:0.65,dy:0.5)))
+            until("El trazo del iPad no se confirmó") { count()==2 }
+            print("WEB_MOBILE_IPAD_SENT")
+        }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Innovacion iPad dibujo compartido"
         screenshot.lifetime = .keepAlways

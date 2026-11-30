@@ -51,6 +51,8 @@ public enum ServerEvent: Sendable, Equatable {
     case sessionStatus(LiveSession.Status)
     case resumeAck(baseSeq: Int64)
     case snapshotReceived(BoardScene)
+    /// Objeto canónico recibido del backend Innovación; no se publica en el contrato v0.4.
+    case objectUpsert(SceneObject)
 }
 
 // MARK: - Fases de conexión (plan §5.5.4)

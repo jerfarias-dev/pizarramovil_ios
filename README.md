@@ -87,14 +87,18 @@ Activación explícita; Laravel/Reverb y MOCK conservan sus transportes.
 
 Edición disponible con `InnovacionChannel`: lápiz, línea, rectángulo, elipse,
 borrado de trazos propios y deshacer; el canal también permite rehacer. Un solo
-lienzo, cinco colores y tres anchuras compatibles con el backend.
+lienzo activo compartido, cinco colores y tres anchuras para dibujo móvil.
+La web puede crear/cambiar/borrar páginas: la app sigue automáticamente la página
+actual y muestra su título. Recibe texto, figuras rellenas y movimiento de objetos
+web, además de todos los grosores válidos. Los controles de creación de texto y
+páginas siguen en la web.
 Previews por WebSocket; commit/remove/restore por `POST /api/classrooms/:id/whiteboard/op`
 con ACK e idempotencia reales. Requiere la rama backend `feature/mobile-board-ops`.
 Turnos: tomar, soltar y ceder/retirar desde participantes. Renovación cada 20 s
 únicamente si se dibujó durante los últimos 30 s; el turno de 60 s vence si queda
 inactivo. Al perder conexión se impide editar; al regresar se recupera el snapshot.
-No hay texto, páginas múltiples ni audio/video real en este modo. El trabajo de
-audio Laravel sigue guardado aparte.
+No hay edición nativa de texto/páginas ni audio/video real en este modo. El trabajo
+de audio Laravel sigue guardado aparte.
 
 Tras compilar e instalar, cerrar completamente la app y ejecutar:
 
@@ -129,3 +133,16 @@ prueba, no al canal de edición de la app. Usar una sala QA, no una clase en uso
 El test usa el catálogo automático y verifica el indicador vivo. Para dejar la
 sesión recordada abierta tras probar: mismos argumentos de la app más
 `--qa-open-class UUID_QA --qa-chrome-always`.
+
+### Prueba conjunta web, iPad y Samsung
+
+Usar la misma raíz de API y UUID de aula en los tres clientes. Web usa cookie
+httpOnly y móviles Bearer; el servidor mantiene usuarios, página y turno compartidos.
+El cambio de página incluye snapshot; los eventos de otra página se descartan y
+los ACK tardíos no restauran tinta de una página anterior. Los objetos canónicos
+reemplazan su ID de forma incremental, conservando la vista previa local.
+
+En desarrollo LAN, abrir la web y su API con el mismo host (puertos 3000/4000) para
+la cookie SameSite. IP de la última prueba: `192.168.68.52`; cambia al cambiar de red.
+El video/audio del navegador requiere además un contexto seguro y su servidor de
+medios; esa parte no forma parte de la prueba de pizarra compartida.
