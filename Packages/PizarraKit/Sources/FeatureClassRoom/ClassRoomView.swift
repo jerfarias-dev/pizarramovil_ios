@@ -102,7 +102,7 @@ public struct ClassRoomView: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 LayeredBoardView(store: vm.store, camera: vm.camera,
-                                 canDraw: vm.canDraw && vm.tool != .eraser && vm.tool != .text,
+                                 canDraw: vm.canDraw,
                                  pencilOnly: false,
                                  onBegin: { p in
                                      idleTick += 1; chromeVisible = true
@@ -110,7 +110,11 @@ public struct ClassRoomView: View {
                                      else if vm.tool == .text { showTextSheet = true }
                                      else { vm.samplerBegin(p) }
                                  },
-                                 onChange: { co, pr in vm.samplerChange(coalesced: co, predicted: pr) },
+                                 onChange: { co, pr in
+                                     if vm.tool != .eraser && vm.tool != .text {
+                                         vm.samplerChange(coalesced: co, predicted: pr)
+                                     }
+                                 },
                                  onEnd: { p in
                                      if vm.tool != .eraser && vm.tool != .text { vm.samplerEnd(p) }
                                  },
