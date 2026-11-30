@@ -13,6 +13,8 @@ public final class SceneStore: ObservableObject {
     @Published public private(set) var scene: BoardScene
     @Published public private(set) var pencil = PencilState()
     @Published public private(set) var activeRemote: [String: InkStroke] = [:]
+    @Published public private(set) var pendingLocal: [String: (page: Int, stroke: InkStroke)] = [:]
+    private var messageStrokes: [String: String] = [:]
     @Published public var draft: [WorldPoint] = []
     /// bump en cada commit → dispara re-rasterizado de la capa cacheada
     @Published public private(set) var commitRevision: Int = 0
@@ -30,10 +32,31 @@ public final class SceneStore: ObservableObject {
 
     public var currentPage: ScenePage? { scene.pages.first { $0.index == scene.current } }
 
+    public func retainLocal(_ stroke: InkStroke, page: Int) {
+        // A fast echo may already have committed this stroke before finger-up.
+        guard !scene.pages.flatMap(\.objects).contains(where: {
+            if case .stroke(let s) = $0 { return s.id == stroke.id }; return false
+        }) else { return }
+        pendingLocal[stroke.id] = (page, stroke)
+    }
+
+    public func trackMessage(_ id: String, strokeId: String) { messageStrokes[id] = strokeId }
+
+    public func transitionalStrokes(cachedIds: Set<String>, cachedRevision: Int? = nil) -> [InkStroke] {
+        var strokes = activeRemote
+        for (id, value) in pendingLocal where value.page == scene.current { strokes[id] = value.stroke }
+        if cachedRevision != commitRevision {
+            for object in currentPage?.objects ?? [] {
+                if case .stroke(let stroke) = object, !cachedIds.contains(stroke.id) { strokes[stroke.id] = stroke }
+            }
+        }
+        return Array(strokes.values)
+    }
+
     public func apply(_ ev: ServerEvent) {
         switch ev {
         case .doc(let seq, let e, let author):
-            if case .snapshot(let s) = e { scene = s; activeRemote = [:]; bump(); return }
+            if case .snapshot(let s) = e { scene = s; activeRemote = [:]; pendingLocal = [:]; messageStrokes = [:]; bump(); return }
             if recording && seq > 0 { recorded.append((clock.nowMs, e)) }
             switch e {
             case .strokeBegin(let id, let a, let tool, let color, let width, _, let start):
@@ -47,12 +70,15 @@ public final class SceneStore: ObservableObject {
                 activeRemote[id]?.points.append(contentsOf: delta)
                 if interrupted { activeRemote[id]?.interrupted = true }
             case .strokeEnd(let id):
+                pendingLocal.removeValue(forKey: id)
+                messageStrokes = messageStrokes.filter { $0.value != id }
                 if var s = activeRemote.removeValue(forKey: id) {
                     s.interrupted = false
                     appendToCurrentPage(.stroke(s))
                 }
                 bump()
             case .erase(let oid):
+                pendingLocal.removeValue(forKey: oid)
                 if activeRemote.removeValue(forKey: oid) != nil { bump(); return }
                 let pIdx = scene.pages.firstIndex { $0.index == scene.current } ?? 0
                 guard pIdx < scene.pages.count else { return }
@@ -105,7 +131,10 @@ public final class SceneStore: ObservableObject {
 
     /// Trazo rechazado por el servidor (ya no soy holder) -> borrar de active/draft
     public func rejectPreview(strokeId: String) {
-        activeRemote.removeValue(forKey: strokeId)
+        let id = messageStrokes[strokeId] ?? strokeId
+        pendingLocal.removeValue(forKey: id)
+        messageStrokes = messageStrokes.filter { $0.value != id }
+        activeRemote.removeValue(forKey: id)
         if draft.isEmpty == false { draft = [] }
         bump()
     }

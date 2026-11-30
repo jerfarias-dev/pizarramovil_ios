@@ -42,6 +42,8 @@ final class StrokeBatchingTests: XCTestCase {
         XCTAssertEqual(sent.count, 3, "A sub-threshold batch must leave on its deadline")
         vm.samplerChange(coalesced: [CGPoint(x: 140, y: 145)], predicted: [])
         vm.samplerEnd(CGPoint(x: 150, y: 150))
+        XCTAssertTrue(store.draft.isEmpty)
+        XCTAssertEqual(store.pendingLocal.count, 1, "Finger-up must retain ink while HTTP/echo are pending")
         try await Task.sleep(for: .milliseconds(100))
         sent = await channel.documents()
         guard case .strokeBegin = sent.first, case .strokeEnd = sent.last else {

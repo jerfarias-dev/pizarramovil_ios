@@ -41,6 +41,7 @@ public struct LayeredBoardView: View {
 
     @State private var committed: BoardBitmap?
     @State private var committedRevision = -1
+    @State private var cachedStrokeIds: Set<String> = []
     @State private var committedTraceIds: [String] = []
 
     private let quality: CGFloat = 1.5   // raster 1.5× world (memoria ≈22MB/ pág actual)
@@ -69,7 +70,7 @@ public struct LayeredBoardView: View {
                 Canvas { ctx, _ in
                     for id in committedTraceIds { BoardLatency.record("draw", id) }
                     ctx.translateBy(x: ox, y: oy); ctx.scaleBy(x: s, y: s)
-                    for stroke in store.activeRemote.values {
+                    for stroke in store.transitionalStrokes(cachedIds: cachedStrokeIds, cachedRevision: committedRevision) {
                         ctx.stroke(InkPath.strokePath(stroke), with: .color(hexA(stroke.colorARGB)),
                                    style: StrokeStyle(lineWidth: stroke.width, lineCap: .round, lineJoin: .round))
                         if let latencyUserId, stroke.authorId != latencyUserId, stroke.points.count >= 2 {
@@ -137,6 +138,9 @@ public struct LayeredBoardView: View {
                     return stroke.id
                 }
             }
+            cachedStrokeIds = Set(objects.compactMap { object in
+                if case .stroke(let stroke) = object { return stroke.id }; return nil
+            })
             committed = img
             committedRevision = store.commitRevision
         }

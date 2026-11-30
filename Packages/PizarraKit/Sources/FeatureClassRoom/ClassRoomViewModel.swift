@@ -85,7 +85,7 @@ public final class ClassRoomViewModel: ObservableObject {
                     toast = "El docente cambió a página \(idx)"
                 }
             case .opRejected(_, let clientId):
-                store.rejectPreview(strokeId: openPreviewId ?? clientId)
+                store.rejectPreview(strokeId: isLiveBackend ? clientId : (openPreviewId ?? clientId))
                 toast = "Ya no tienes el lápiz"
             case .ephemeral(.presence(let p)):
                 if let i = participants.firstIndex(where: { $0.userId == p.userId }) {
@@ -133,6 +133,7 @@ public final class ClassRoomViewModel: ObservableObject {
 
     public var viewSize: CGSize = CGSize(width: 1200, height: 800) { didSet { camera.updateFit(viewSize) } }
     private var netBuffer: [WorldPoint] = []
+    private let strokeRunId = UUID().uuidString
     private var openStrokeId: String?
     private var actualDraft: [WorldPoint] = []
     private var sentFirstSegment = false
@@ -146,7 +147,8 @@ public final class ClassRoomViewModel: ObservableObject {
         guard canDraw else { return }
         let w = camera.screenToWorld(viewPt, in: viewSize)
         strokeCounter += 1
-        let sid = "s-\(me.id)-\(strokeCounter)"
+        let sid = BoardLatency.enabled ? "s-\(me.id)-\(strokeCounter)"
+            : "s-\(me.id)-\(strokeRunId)-\(strokeCounter)"
         if BoardLatency.enabled { BoardLatency.record("start", sid) }
         openStrokeId = sid
         openPreviewId = sid
@@ -203,6 +205,8 @@ public final class ClassRoomViewModel: ObservableObject {
             flushLivePoints()
             let sid = openStrokeId!
             openStrokeId = nil
+            store.retainLocal(InkStroke(id: sid, authorId: me.id, tool: tool, colorARGB: color,
+                                       width: width, points: actualDraft), page: store.scene.current)
             actualDraft = []
             store.draft = []
             sendStroke(.strokeEnd(strokeId: sid))
@@ -226,9 +230,15 @@ public final class ClassRoomViewModel: ObservableObject {
     private func sendStroke(_ event: DocEvent) {
         let previous = strokeSendTail
         let channel = channel
+        let message = UUID().uuidString
+        switch event {
+        case .strokeBegin(let id, _, _, _, _, _, _), .strokePoints(let id, _, _), .strokeEnd(let id):
+            store.trackMessage(message, strokeId: id)
+        default: break
+        }
         strokeSendTail = Task {
             await previous?.value
-            try? await channel.send(doc: event, clientMsgId: UUID().uuidString)
+            try? await channel.send(doc: event, clientMsgId: message)
         }
     }
 
