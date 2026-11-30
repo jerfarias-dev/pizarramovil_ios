@@ -85,11 +85,16 @@ Activación explícita; Laravel/Reverb y MOCK conservan sus transportes.
   puntos, borrado, limpieza y recuperación del snapshot al reconectar.
   Convierte 1600×900 a las coordenadas nativas 2048×1152.
 
-**La app sigue en solo lectura en este modo.** La publicación de trazos y los
-controles de turnos aún deben adaptarse en móvil. El servidor ya ofrece catálogo,
-lápiz con caducidad de 60 s y renovación; no son pendientes del servidor.
-No hay audio/video real en este backend. No se fabrica ACK ni se reutiliza la cola
-v0.4 para un protocolo diferente. El trabajo de audio Laravel está guardado aparte.
+Edición disponible con `InnovacionChannel`: lápiz, línea, rectángulo, elipse,
+borrado de trazos propios y deshacer; el canal también permite rehacer. Un solo
+lienzo, cinco colores y tres anchuras compatibles con el backend.
+Previews por WebSocket; commit/remove/restore por `POST /api/classrooms/:id/whiteboard/op`
+con ACK e idempotencia reales. Requiere la rama backend `feature/mobile-board-ops`.
+Turnos: tomar, soltar y ceder/retirar desde participantes. Renovación cada 20 s
+únicamente si se dibujó durante los últimos 30 s; el turno de 60 s vence si queda
+inactivo. Al perder conexión se impide editar; al regresar se recupera el snapshot.
+No hay texto, páginas múltiples ni audio/video real en este modo. El trabajo de
+audio Laravel sigue guardado aparte.
 
 Tras compilar e instalar, cerrar completamente la app y ejecutar:
 

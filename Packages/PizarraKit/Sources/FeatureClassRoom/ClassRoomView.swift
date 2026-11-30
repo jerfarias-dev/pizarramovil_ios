@@ -22,16 +22,15 @@ public struct ClassRoomView: View {
             VStack(spacing: 0) {
                 topBar
                     .opacity(chromeVisible ? 1 : 0).frame(height: chromeVisible ? nil : 0)
-                if vm.isReadOnlyIntegration {
-                    Text("Innovación · Solo lectura · Audio y edición pendientes")
-                        .font(.caption).padding(6).frame(maxWidth: .infinity).background(Color.yellow.opacity(0.2))
+                if vm.isInnovacion {
+                    Text("Pizarrón compartido · Un lienzo · Turnos con vencimiento")
+                        .font(.caption).foregroundStyle(Color.black).padding(6).frame(maxWidth: .infinity).background(Color.yellow.opacity(0.2))
                 }
-                if vm.isReadOnlyIntegration { observerBoard } else { boardArea }
+                boardArea
                 callStrip
-                    .hiddenIfIntegration(vm.isReadOnlyIntegration)
+                    .hiddenIfIntegration(vm.isInnovacion)
                     .opacity(chromeVisible ? 1 : 0).frame(height: chromeVisible ? nil : 0)
                 bottomBar
-                    .hiddenIfIntegration(vm.isReadOnlyIntegration)
                     .opacity(chromeVisible ? 1 : 0).frame(height: chromeVisible ? nil : 0)
             }
             .overlay(alignment: .bottomTrailing) {
@@ -48,7 +47,7 @@ public struct ClassRoomView: View {
             toastLayer
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in elapsed += 1 }
-        .onAppear { if !vm.isReadOnlyIntegration { vm.startCall() } }
+        .onAppear { if !vm.isInnovacion { vm.startCall() } }
         .onDisappear { vm.closeObserver() }
         .confirmationDialog("¿Salir de la clase?", isPresented: $showExitConfirm) {
             Button("Salir de la clase", role: .destructive) { onExit() }
@@ -57,7 +56,7 @@ public struct ClassRoomView: View {
         // F5 inmersivo: el chrome se oculta tras 4 s sin interacción (se revela con el ojo)
         .task(id: idleTick) {
             if CommandLine.arguments.contains("--qa-chrome-always") { return }
-            guard !chromePinned else { return }
+            guard !vm.isInnovacion, !chromePinned else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.35)) { chromeVisible = false }
@@ -72,7 +71,7 @@ public struct ClassRoomView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Aula Virtual").font(.caption)
                     .foregroundStyle(.white.opacity(0.7))
-                Text(vm.isTeacher ? "Pizarrón — docente" : "Pizarrón (solo vista)").font(.headline).foregroundStyle(.white)
+                Text(vm.isInnovacion ? (vm.iHold ? "Pizarrón — dibujando" : "Pizarrón compartido") : (vm.isTeacher ? "Pizarrón — docente" : "Pizarrón (solo vista)")).font(.headline).foregroundStyle(.white)
             }
             Spacer()
             HStack(spacing: 6) {
@@ -83,7 +82,7 @@ public struct ClassRoomView: View {
                 Text(vm.phaseChip.label).font(AVFont.caption).foregroundStyle(.white)
                     .accessibilityIdentifier("statusChip")
             }
-            Button { if !vm.isReadOnlyIntegration { vm.showParticipants.toggle() } } label: {
+            Button { vm.showParticipants.toggle() } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "person.2.fill")
                     Text("\(vm.participants.count)").bold()
@@ -151,7 +150,7 @@ public struct ClassRoomView: View {
                     VStack(spacing: AVSpacing.xs) {
                         toolButton("scribble", "pen")
                         toolButton("eraser", "eraser")
-                        toolButton("textformat", "text")
+                        if !vm.isInnovacion { toolButton("textformat", "text") }
                         toolButton("rectangle", "rect")
                         toolButton("circle", "circle")
                         toolButton("line.diagonal", "line")
@@ -174,7 +173,11 @@ public struct ClassRoomView: View {
                     Spacer()
                     HStack(spacing: 8) {
                         colorSwatches
-                        Slider(value: $vm.width, in: 2...14).frame(width: 120)
+                        if vm.isInnovacion {
+                            ForEach([2.56, 5.12, 10.24], id: \.self) { width in
+                                Button("\(Int((width / 1.28).rounded()))") { vm.width = width }.buttonStyle(.bordered)
+                            }
+                        } else { Slider(value: $vm.width, in: 2...14).frame(width: 120) }
                     }
                     .padding(10).background(.regularMaterial, in: Capsule())
                     .padding(.bottom, 8)
@@ -209,7 +212,7 @@ public struct ClassRoomView: View {
 
     private let colorChoices = ["#FF111827", "#FF6D28D9", "#FF2563EB", "#FFDC2626"]
     private var colorSwatches: some View {
-        ForEach(colorChoices, id: \.self) { c in swatch(c) }
+        ForEach(vm.isInnovacion ? ["#FF0F172A", "#FF2563EB", "#FFDC2626", "#FF16A34A", "#FFF59E0B"] : colorChoices, id: \.self) { c in swatch(c) }
     }
     private func swatch(_ c: String) -> some View {
         let selected = vm.color == c
@@ -299,7 +302,7 @@ public struct ClassRoomView: View {
             Button { idleTick += 1; chromeVisible = true; vm.simulateDrop() } label: { Image(systemName: "cable.connector.horizontal") }
                 .help("QA: cortar red").buttonStyle(.plain).foregroundStyle(AVColor.inkMuted)
                 .accessibilityIdentifier("qaDrop")
-            HStack(spacing: 6) {
+            if !vm.isInnovacion { HStack(spacing: 6) {
                 Button { if vm.store.scene.current > 1 { vm.gotoPage(vm.store.scene.current - 1) } }
                     label: { Image(systemName: "chevron.left") }
                 Text("\(vm.store.scene.current) / \(vm.store.scene.pages.count)")
@@ -309,7 +312,7 @@ public struct ClassRoomView: View {
                 if vm.isTeacher {
                     Button { vm.addPage() } label: { Image(systemName: "plus") }
                 }
-            }.buttonStyle(.bordered)
+            }.buttonStyle(.bordered) }
             Spacer()
             if vm.isTeacher {
                 Button { idleTick += 1; vm.endSession() } label: {
@@ -408,8 +411,11 @@ public struct ClassRoomView: View {
                         Image(systemName: p.micOn ? "mic.fill" : "mic.slash.fill")
                             .foregroundStyle(p.micOn ? AVColor.ink : AVColor.inkMuted)
                         if p.handRaised { Image(systemName: "hand.raised.fill").foregroundStyle(AVColor.warnAmber) }
-                        if vm.isTeacher && !vm.iHold && p.userId != vm.meId {
-                            Button("Dar lápiz") { vm.grantPencil(to: p.userId) }
+                        if vm.isTeacher && (vm.isInnovacion || !vm.iHold) && p.userId != vm.meId {
+                            Button(vm.isInnovacion && vm.pencil.holderId == p.userId ? "Retirar lápiz" : "Dar lápiz") {
+                                if vm.isInnovacion && vm.pencil.holderId == p.userId { vm.revokePencil(p.userId) }
+                                else { vm.grantPencil(to: p.userId) }
+                            }
                                 .buttonStyle(.bordered).controlSize(.mini)
                         }
                     }

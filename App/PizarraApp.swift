@@ -101,7 +101,7 @@ final class AppModel: ObservableObject {
             let channel: any RealtimeChannel
             let core: ServerCore?
             if let api = innovacionAPI {
-                let observer = InnovacionObserverChannel(me: user, sessionId: session.id,
+                let observer = InnovacionChannel(me: user, sessionId: session.id,
                     classroomID: classId, api: api, origin: Self.option("--innovacion-origin"))
                 channel = observer; core = nil
                 Task { await observer.open() }

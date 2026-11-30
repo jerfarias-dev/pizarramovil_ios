@@ -63,6 +63,14 @@ final class InnovacionIntegrationTests: XCTestCase {
         catch { XCTAssertEqual((error as? CoreKit.AppError)?.message, "Inicia sesión para continuar.") }
         let persisted = await store.get("innovacion.token.http://innovacion.test:4000"); XCTAssertNil(persisted)
     }
+    func testEraserHitsSimplifiedLineAndShapeOutline() {
+        let line = InkStroke(id:"s",authorId:"u",tool:.pen,colorARGB:"#FF000000",width:5.12,points:[WorldPoint(0,0),WorldPoint(1000,0)])
+        XCTAssertTrue(InnovacionStrokeHit.contains(line,point:WorldPoint(500,10)))
+        XCTAssertFalse(InnovacionStrokeHit.contains(line,point:WorldPoint(500,200)))
+        let rect = InkStroke(id:"r",authorId:"u",tool:.rect,colorARGB:"#FF000000",width:5.12,points:[WorldPoint(0,0),WorldPoint(1000,1000)])
+        XCTAssertTrue(InnovacionStrokeHit.contains(rect,point:WorldPoint(1000,500)))
+        XCTAssertFalse(InnovacionStrokeHit.contains(rect,point:WorldPoint(500,500)))
+    }
     func testUnknownRoleIsRejectedAndCoordinatesAreScaled() throws {
         let unknown = Data(##"{"id":"x","name":"X","email":"x@test","role":"owner"}"##.utf8)
         XCTAssertThrowsError(try JSONDecoder().decode(InnovacionUser.self, from: unknown).domain())
@@ -71,20 +79,23 @@ final class InnovacionIntegrationTests: XCTestCase {
         XCTAssertEqual(stroke.points, [WorldPoint(2048, 1152)])
         XCTAssertEqual(stroke.tool, .rect); XCTAssertEqual(stroke.colorARGB, "#FF2563EB")
     }
-    func testObserverRestoresSnapshotAndAppliesRemoteAppendAndRemove() async throws {
+    func testRemoteIncrementalEventsAndDuplicateCommit() async throws {
         let u = User(id: "u", name: "Ana", role: .student, email: "", avatar: "", colorARGB: "#FF000000")
-        let ch = InnovacionObserverChannel(me: u, sessionId: "s", classroomID: "c", api: api(InnovacionMemory()))
+        let ch = InnovacionChannel(me: u, sessionId: "s", classroomID: "c", api: api(InnovacionMemory()))
         var it = ch.events().makeAsyncIterator()
-        try await ch.consume(Data(##"{"type":"whiteboard.state","data":{"strokes":[{"id":"s1","authorId":"p","tool":"pen","color":"#2563eb","width":4,"points":[{"x":0,"y":0}]}]}}"##.utf8))
+        try await ch.consume(Data(##"{"type":"whiteboard.state","data":{"strokes":[]}}"##.utf8))
         _ = await it.next(); _ = await it.next(); _ = await it.next()
+        try await ch.consume(Data(##"{"type":"whiteboard.stroke.started","data":{"stroke":{"id":"s1","authorId":"p","tool":"pen","color":"#2563eb","width":4,"points":[{"x":0,"y":0}]}}}"##.utf8))
+        guard case .doc(_, .strokeBegin, _)? = await it.next() else { return XCTFail("Missing begin") }
         try await ch.consume(Data(##"{"type":"whiteboard.stroke.appended","data":{"strokeId":"s1","points":[{"x":1600,"y":900}]}}"##.utf8))
-        guard case .doc(_, .snapshot(let scene), _)? = await it.next(), case .stroke(let s) = scene.pages[0].objects[0] else { return XCTFail("Missing snapshot") }
-        XCTAssertEqual(s.points.last, WorldPoint(2048, 1152))
+        guard case .doc(_, .strokePoints(_, let points, _), _)? = await it.next() else { return XCTFail("Missing points") }
+        XCTAssertEqual(points.last, WorldPoint(2048,1152))
         try await ch.consume(Data(##"{"type":"whiteboard.stroke.removed","data":{"strokeId":"s1"}}"##.utf8))
-        guard case .doc(_, .snapshot(let empty), _)? = await it.next() else { return XCTFail("Missing removal") }
-        XCTAssertTrue(empty.pages[0].objects.isEmpty)
-        do { try await ch.send(doc: .strokeEnd(strokeId: "s1"), clientMsgId: "m1"); XCTFail("Observer allowed edit") } catch {}
+        guard case .doc(_, .erase(let id), _)? = await it.next() else { return XCTFail("Missing removal") }
+        XCTAssertEqual(id,"s1")
+        do { try await ch.send(doc: .strokeEnd(strokeId: "s1"), clientMsgId: "m1"); XCTFail("Unstarted stroke accepted") } catch {}
     }
+
 }
 
 private actor InnovacionInbox {
@@ -92,7 +103,11 @@ private actor InnovacionInbox {
     var scene: BoardScene?
     func receive(_ e: ServerEvent) {
         if case .phase(.connected) = e { connected = true }
-        if case .doc(_, .snapshot(let s), _) = e { scene = s }
+        if case .doc(_, let event, _) = e {
+            if scene == nil { scene = BoardScene(sceneBaseSeq: 0,current: 1,pages: [ScenePage(index: 1,objects: [])]) }
+            if case .snapshot(let s) = event { scene = s }
+            else { _ = SceneApplier.apply(event, to: &scene!) }
+        }
     }
     func reset() { connected = false; scene = nil }
     func contains(_ id: String, points: Int) -> Bool {
@@ -114,7 +129,7 @@ extension InnovacionIntegrationTests {
         let courses = try await classes.classes(for: user)
         XCTAssertTrue(courses.contains { $0.id == room })
         let session = try await classes.session(for: room)
-        let observer = InnovacionObserverChannel(me: user, sessionId: session.id, classroomID: room, api: api)
+        let observer = InnovacionChannel(me: user, sessionId: session.id, classroomID: room, api: api)
         let inbox = InnovacionInbox()
         let consume = Task { for await event in observer.events() { await inbox.receive(event) } }
         await observer.open()
@@ -124,6 +139,15 @@ extension InnovacionIntegrationTests {
         }
         do {
             try await wait { await inbox.connected }
+            _ = try await api.request("api/classrooms/\(room)/pencil/revoke", method: "POST", body: [:])
+            let nativeID = "ack-ios-" + UUID().uuidString
+            try await observer.send(doc: .strokeBegin(strokeId: nativeID, authorId: user.id, tool: .pen,
+                color: "#FF2563EB", width: 5.12, page: 1, start: WorldPoint(10,20)), clientMsgId: UUID().uuidString)
+            try await observer.send(doc: .strokePoints(strokeId: nativeID, delta: [WorldPoint(400,220)], interrupted: false), clientMsgId: UUID().uuidString)
+            try await observer.send(doc: .strokeEnd(strokeId: nativeID), clientMsgId: UUID().uuidString)
+            try await wait { await inbox.contains(nativeID, points: 2) }
+            try await observer.send(doc: .erase(objectId: nativeID), clientMsgId: UUID().uuidString)
+            try await wait { !(await inbox.contains(nativeID, points: 1)) }
             let publisher = URLSession.shared.webSocketTask(with: try await api.socketRequest(classroomID: room, origin: nil))
             publisher.resume()
             defer { publisher.cancel(with: .goingAway, reason: nil) }

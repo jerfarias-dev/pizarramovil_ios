@@ -33,6 +33,7 @@ public final class ClassRoomViewModel: ObservableObject {
         self.channel = channel; self.core = core; self.store = store; self.me = channel.me
         self.usersById = Dictionary(uniqueKeysWithValues: users.map { ($0.id, $0) })
         self.participants = session.participants
+        if channel is InnovacionChannel { color = "#FF0F172A"; width = 5.12 }
         self.pencil = session.pencil   // B6: estado inicial del lápiz visible desde el primer frame
         self.callEngine = MockCallEngine(meId: channel.me.id, channel: channel,
                                          participants: session.participants, allUsers: users)
@@ -42,7 +43,7 @@ public final class ClassRoomViewModel: ObservableObject {
     // MARK: F3 — SimulatedRoomBus: bots que comparten lápiz con el humano
 
     private let core: ServerCore?
-    public var isReadOnlyIntegration: Bool { channel is InnovacionObserverChannel }
+    public var isInnovacion: Bool { channel is InnovacionChannel }
     public var isLiveBackend: Bool { core == nil }
     private var bots: [PeerBot] = []
     public var botCount: Int { bots.count }
@@ -67,6 +68,9 @@ public final class ClassRoomViewModel: ObservableObject {
 
     private func consume(_ stream: AsyncStream<ServerEvent>) async {
         for await ev in stream {
+            if let channel = channel as? InnovacionChannel {
+                for user in await channel.knownUsers() { usersById[user.id] = user }
+            }
             store.apply(ev)
             switch ev {
             case .pencil(let p, let note):
@@ -107,12 +111,14 @@ public final class ClassRoomViewModel: ObservableObject {
     // MARK: - Lápiz (plan §2.2)
 
     public var canDraw: Bool {
-        guard !isReadOnlyIntegration, sessionStatus == .live else { return false } // F5: pausa/fin bloquean edición
+        guard sessionStatus == .live else { return false } // F5: pausa/fin bloquean edición
         let live: Bool
         switch phase {
         case .connected, .lagged, .reconnecting: live = true // cola local en reconnecting (D-Offline-1)
         default: live = false
         }
+        if isInnovacion, phase != .connected { return false }
+        if isInnovacion, let expires = pencil.leaseExpiresAt, expires <= Int64(Date().timeIntervalSince1970 * 1000) { return false }
         return live && pencil.holderId == me.id
     }
 
@@ -126,14 +132,14 @@ public final class ClassRoomViewModel: ObservableObject {
     }
 
     public func closeObserver() {
-        guard isReadOnlyIntegration else { return }
+        guard isInnovacion else { return }
         Task { try? await channel.send(control: .leave(userId: me.id)) }
     }
 
-    public func takePencil() { Task { try? await channel.send(control: .pencilTake(userId: me.id)) } }
-    public func releasePencil() { Task { try? await channel.send(control: .pencilRelease(userId: me.id)) } }
-    public func grantPencil(to uid: String) { Task { try? await channel.send(control: .pencilGrant(userId: me.id, targetUserId: uid)) } }
-    public func revokePencil(_ uid: String) { Task { try? await channel.send(control: .pencilRevoke(userId: me.id, targetUserId: uid)) } }
+    public func takePencil() { Task { do { try await channel.send(control: .pencilTake(userId: me.id)) } catch { toast = error.localizedDescription } } }
+    public func releasePencil() { Task { do { try await channel.send(control: .pencilRelease(userId: me.id)) } catch { toast = error.localizedDescription } } }
+    public func grantPencil(to uid: String) { Task { do { try await channel.send(control: .pencilGrant(userId: me.id, targetUserId: uid)) } catch { toast = error.localizedDescription } } }
+    public func revokePencil(_ uid: String) { Task { do { try await channel.send(control: .pencilRevoke(userId: me.id, targetUserId: uid)) } catch { toast = error.localizedDescription } } }
 
     // MARK: - Dibujo (motor F2: sampler coalesced → draft + RDP + chunks)
 
@@ -153,7 +159,7 @@ public final class ClassRoomViewModel: ObservableObject {
         guard canDraw else { return }
         let w = camera.screenToWorld(viewPt, in: viewSize)
         strokeCounter += 1
-        let sid = BoardLatency.enabled ? "s-\(me.id)-\(strokeCounter)"
+        let sid = isInnovacion ? "s-\(UUID().uuidString)" : BoardLatency.enabled ? "s-\(me.id)-\(strokeCounter)"
             : "s-\(me.id)-\(strokeRunId)-\(strokeCounter)"
         if BoardLatency.enabled { BoardLatency.record("start", sid) }
         openStrokeId = sid
@@ -306,8 +312,8 @@ public final class ClassRoomViewModel: ObservableObject {
         let tol: Int32 = 40
         outer: for page in store.currentPage.map({ [$0] }) ?? [] {
             for obj in page.objects {
-                if case .stroke(let s) = obj, s.points.contains(where: {
-                    abs($0.x - w.x) <= tol && abs($0.y - w.y) <= tol }) {
+                if case .stroke(let s) = obj, (!isInnovacion || s.authorId == me.id), (isInnovacion ? InnovacionStrokeHit.contains(s, point: w) : s.points.contains(where: {
+                    abs($0.x - w.x) <= tol && abs($0.y - w.y) <= tol })) {
                     Task { try? await channel.send(doc: .erase(objectId: s.id), clientMsgId: UUID().uuidString) }
                     break outer
                 }
