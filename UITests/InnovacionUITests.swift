@@ -9,17 +9,19 @@ final class InnovacionUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--backend-innovacion", "--api", api,
-            "--innovacion-classrooms", room, "--innovacion-origin", "http://localhost:3000", "--qa-chrome-always"]
+            "--innovacion-origin", "http://localhost:3000", "--qa-chrome-always"]
         app.launch()
         let login = app.buttons["loginButton"]
         if login.waitForExistence(timeout: 5) {
-            let demo = app.buttons["demoTeacher"]
+            let demo = app.buttons[env["INNOVACION_UI_ROLE"] == "student" ? "demoStudent" : "demoTeacher"]
             XCTAssertTrue(demo.waitForExistence(timeout: 10))
             demo.tap()
             login.tap()
         }
         let join = app.buttons["join-" + room]
         XCTAssertTrue(join.waitForExistence(timeout: 30), app.debugDescription)
+        for _ in 0..<5 { if join.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(join.isHittable)
         join.tap()
         let status = app.staticTexts["statusChip"]
         XCTAssertTrue(status.waitForExistence(timeout: 20))

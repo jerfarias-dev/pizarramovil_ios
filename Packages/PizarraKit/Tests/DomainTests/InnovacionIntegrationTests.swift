@@ -25,30 +25,35 @@ private final class InnovacionProtocol: URLProtocol {
     override func stopLoading() {}
 }
 final class InnovacionIntegrationTests: XCTestCase {
-    private let user = ##"{"data":{"user":{"id":"u1","name":"Ana Demo","email":"ana@example.test","role":"alumno"}}}"##
+    private let user = ##"{"data":{"user":{"id":"u1","name":"Ana Demo","email":"ana@example.test","role":"alumno"},"token":"test-session","expiresIn":28800}}"##
     private func api(_ store: InnovacionMemory) -> InnovacionAPI {
         let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [InnovacionProtocol.self]
         c.httpShouldSetCookies = false
         return InnovacionAPI(base: URL(string: "http://innovacion.test:4000")!, store: store, session: URLSession(configuration: c))
     }
-    func testLoginUsesCookieWithoutBearerAndDoesNotPersistWhenNotRemembered() async throws {
+    func testMobileLoginUsesBearerForHTTPAndWebSocketWithoutPersistingUnrememberedToken() async throws {
         let store = InnovacionMemory(); let api = api(store); let auth = InnovacionAuthRepository(api: api)
         let response = user
         InnovacionProtocol.handler = { req in
-            XCTAssertNil(req.value(forHTTPHeaderField: "Authorization"))
+            XCTAssertEqual(req.value(forHTTPHeaderField: "X-Client"), "mobile")
+            XCTAssertNil(req.value(forHTTPHeaderField: "Cookie"))
             if req.url!.path.hasSuffix("login") {
                 XCTAssertEqual(req.httpMethod, "POST")
+                XCTAssertNil(req.value(forHTTPHeaderField: "Authorization"))
                 return (200, ["Set-Cookie": "aula_session=test-session; Path=/; HttpOnly"], response)
             }
-            XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "aula_session=test-session")
+            XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer test-session")
             return (200, [:], response)
         }
         let u = try await auth.login(user: "ana", password: "secret", remember: false)
         XCTAssertEqual(u.role, .student)
         let resumed = await auth.resumeSession(); XCTAssertEqual(resumed?.id, "u1")
-        let persisted = await store.get("innovacion.cookie.http://innovacion.test:4000"); XCTAssertNil(persisted)
+        let ws = try await api.socketRequest(classroomID: "room", origin: nil)
+        XCTAssertEqual(ws.value(forHTTPHeaderField: "Authorization"), "Bearer test-session")
+        XCTAssertNil(ws.value(forHTTPHeaderField: "Cookie"))
+        let persisted = await store.get("innovacion.token.http://innovacion.test:4000"); XCTAssertNil(persisted)
     }
-    func testExpiredSessionClearsRememberedCookieAndShowsServerMessage() async throws {
+    func testExpiredSessionClearsRememberedTokenAndShowsServerMessage() async throws {
         let store = InnovacionMemory(); let api = api(store)
         let response = user
         InnovacionProtocol.handler = { _ in (200, ["Set-Cookie": "aula_session=test; Path=/"], response) }
@@ -56,7 +61,7 @@ final class InnovacionIntegrationTests: XCTestCase {
         InnovacionProtocol.handler = { _ in (401, [:], ##"{"message":"Inicia sesión para continuar.","code":"unauthorized"}"##) }
         do { _ = try await api.request("api/auth/me"); XCTFail("Expected 401") }
         catch { XCTAssertEqual((error as? CoreKit.AppError)?.message, "Inicia sesión para continuar.") }
-        let persisted = await store.get("innovacion.cookie.http://innovacion.test:4000"); XCTAssertNil(persisted)
+        let persisted = await store.get("innovacion.token.http://innovacion.test:4000"); XCTAssertNil(persisted)
     }
     func testUnknownRoleIsRejectedAndCoordinatesAreScaled() throws {
         let unknown = Data(##"{"id":"x","name":"X","email":"x@test","role":"owner"}"##.utf8)
@@ -105,9 +110,9 @@ extension InnovacionIntegrationTests {
         let api = InnovacionAPI(base: base, store: InnovacionMemory())
         let auth = InnovacionAuthRepository(api: api)
         let user = try await auth.login(user: "profesor.demo", password: "Demo1234!", remember: false)
-        let classes = InnovacionClassRepository(api: api, classroomIDs: [room])
+        let classes = InnovacionClassRepository(api: api, classroomIDs: [])
         let courses = try await classes.classes(for: user)
-        XCTAssertEqual(courses.count, 1)
+        XCTAssertTrue(courses.contains { $0.id == room })
         let session = try await classes.session(for: room)
         let observer = InnovacionObserverChannel(me: user, sessionId: session.id, classroomID: room, api: api)
         let inbox = InnovacionInbox()

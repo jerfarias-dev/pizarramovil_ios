@@ -71,48 +71,56 @@ Detalle: `docs/PLAN_FRONTEND_MOVIL.md` (repositorio raíz del proyecto).
 
 ## Integración experimental con backend Innovación (Fastify)
 
-Activación explícita; no reemplaza Laravel/Reverb ni el modo MOCK.
-Implementa login por `/api/auth/login`, restauración por `/api/auth/me`, logout,
-cookie `aula_session` aislada por servidor y consulta de aulas por UUID.
-El WebSocket `/api/classrooms/:id/ws` permite ver los trazos remotos y recuperar
-el estado al reconectar. Convierte el mundo 1600×900 a 2048×1152.
+Backend verificado: `cdbf2f8` (2026-11-30), guía `docs/API-MOVIL.md` de ese repo.
+Activación explícita; Laravel/Reverb y MOCK conservan sus transportes.
 
-**Solo lectura:** no publica trazos, ACKs ficticios, turnos ni operaciones offline.
-Los controles de edición y llamada se ocultan. Faltan catálogo de materias,
-turnos con vencimiento y confirmación/reconciliación de operaciones en el backend.
-La lista de UUID se separa con comas y cada aula se valida con la sesión real;
-no se muestran materias ni trazos de fixtures en este modo. Un error de cualquier
-aula detiene la carga de la lista y muestra el mensaje del servidor.
+- Login `/api/auth/login` con `X-Client: mobile`; token Bearer en HTTP y WebSocket,
+  nunca en la URL ni mediante cookies. Restauración `/api/auth/me`, logout y limpieza
+  del token ante 401. No se envía Content-Type si no hay cuerpo JSON.
+- Token recordado en almacenamiento seguro: Keychain en iOS; AES-GCM con clave de
+  Android Keystore en Android. Sin recordar, queda únicamente en memoria.
+- Catálogo `/api/classrooms`, filtrado por permisos del servidor. La home muestra
+  sus aulas con sesión en vivo; no usa materias ni escenas de fixtures.
+- WebSocket `/api/classrooms/:id/ws`: estado inicial, recepción de trazos y figuras,
+  puntos, borrado, limpieza y recuperación del snapshot al reconectar.
+  Convierte 1600×900 a las coordenadas nativas 2048×1152.
+
+**La app sigue en solo lectura en este modo.** La publicación de trazos y los
+controles de turnos aún deben adaptarse en móvil. El servidor ya ofrece catálogo,
+lápiz con caducidad de 60 s y renovación; no son pendientes del servidor.
+No hay audio/video real en este backend. No se fabrica ACK ni se reutiliza la cola
+v0.4 para un protocolo diferente. El trabajo de audio Laravel está guardado aparte.
 
 Tras compilar e instalar, cerrar completamente la app y ejecutar:
 
 ```bash
 xcrun simctl launch booted mx.uveg.aulavirtual.pizarra \
-  --backend-innovacion --api http://127.0.0.1:4002 \
-  --innovacion-classrooms UUID_REAL_DEL_AULA \
-  --innovacion-origin http://localhost:3000
+  --backend-innovacion --api http://127.0.0.1:4000
 ```
 
-Para equipos físicos, sustituir la dirección por la IP LAN del Mac y el puerto
-por el de su API. `Origin` debe coincidir con un valor de `CORS_ORIGIN`; se exige
-en producción y no sustituye la cookie ni los permisos. El servidor debe usar
-`AUTH_DEV_USER=` vacío para probar autenticación real. La cookie debe llamarse
-`aula_session`; en producción usar HTTPS/WSS. Solo se persiste al marcar recordar.
-Los accesos rápidos cambian a las cuentas del backend Innovación en este modo
- (su seed: `profesor.demo` o
-`alumno.demo`, contraseña `Demo1234!`). No ejecutar su seed sobre datos compartidos.
+Para tablets físicas usar la IP LAN del Mac y el puerto 4000. La URL del argumento
+es la raíz del servidor **sin** `/api`. Sin configurar UUID se descubren las aulas
+reales automáticamente; `--innovacion-classrooms UUID[,UUID]` en iOS o
+`--es innovacion_classrooms UUID[,UUID]` en Android quedan como selección opcional
+para QA. Bearer no requiere Origin; si se configura uno, usar el autorizado.
 
-Las pruebas de contrato cubren cookies, errores, roles, coordenadas y observación.
-La prueba real se habilita con `INNOVACION_API=http://127.0.0.1:4002` e
-`INNOVACION_CLASSROOM=UUID_REAL_DEL_AULA` antes del comando de tests habitual.
-Usa una base exclusiva con el seed demo: abre dos sockets como profesor, publica
-un trazo temporal, comprueba su recepción nativa y lo elimina. No usar esta prueba
-contra una clase real.
+Cuentas de su seed: `profesor.demo` y `alumno.demo`, contraseña `Demo1234!`.
+Los accesos rápidos cambian a estas cuentas al activar Innovación. Las cuentas
+solo ven sus aulas autorizadas; un alumno no ve automáticamente todas las del
+profesor. `AUTH_DEV_USER` debe estar vacío para probar la autenticación real.
+No ejecutar su seed sobre datos compartidos. HTTPS/WSS en producción.
 
-Para preparar una sesión manual en un iPad, `InnovacionUITests/testPrepareManualClassroom`
-acepta `INNOVACION_UI_API` e `INNOVACION_UI_CLASSROOM` en el entorno del runner
-(`EnvironmentVariables` del `.xctestrun`). Inicia sesión como `profesor.demo`, abre
-el aula y comprueba el indicador vivo. Usa el acceso rápido de profesor de Innovación, que rellena sus credenciales demo.
-Al finalizar el test, se puede relanzar la app con los mismos argumentos y
-`--qa-open-class UUID_REAL_DEL_AULA --qa-chrome-always` para dejarla en la sala
-con la sesión recordada.
+Las pruebas del adaptador cubren Bearer HTTP/WS sin cookies, no recordar,
+expiración 401, roles desconocidos, coordenadas y recepción/borrado.
+La integración real se habilita con `INNOVACION_API=http://127.0.0.1:4000` e
+`INNOVACION_CLASSROOM=UUID_QA` antes del comando de tests habitual. Abre dos
+sockets como profesor, publica un trazo temporal, comprueba recepción nativa,
+recuperación al reconectar y eliminación. La publicación pertenece al cliente de
+prueba, no al canal de edición de la app. Usar una sala QA, no una clase en uso.
+
+`InnovacionUITests/testPrepareManualClassroom` usa `INNOVACION_UI_API` e
+`INNOVACION_UI_CLASSROOM` en el entorno del runner (`EnvironmentVariables` del
+`.xctestrun`). `INNOVACION_UI_ROLE=student` selecciona alumno; el defecto es profesor.
+El test usa el catálogo automático y verifica el indicador vivo. Para dejar la
+sesión recordada abierta tras probar: mismos argumentos de la app más
+`--qa-open-class UUID_QA --qa-chrome-always`.

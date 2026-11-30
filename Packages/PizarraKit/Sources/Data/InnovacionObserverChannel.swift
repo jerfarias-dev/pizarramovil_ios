@@ -85,7 +85,7 @@ public actor InnovacionObserverChannel: RealtimeChannel {
         switch type {
         case "whiteboard.state":
             strokes = try (body["strokes"] as? [Any] ?? []).map { try stroke($0) }
-            out.yield(.pencil(PencilState(), note: "Integración Innovación: solo lectura; turnos y edición pendientes en el servidor"))
+            out.yield(.pencil(PencilState(), note: "Integración Innovación: solo lectura; publicación móvil de trazos pendiente"))
             out.yield(.phase(.connected))
         case "whiteboard.stroke.started", "whiteboard.stroke.restored":
             let s = try stroke(body["stroke"])

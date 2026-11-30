@@ -48,7 +48,7 @@ final class AppModel: ObservableObject {
     init() {
         let kv = UserDefaultsStore()
         if Self.innovacionMode, let api = Self.apiURL() {
-            let remote = InnovacionAPI(base: api, store: kv)
+            let remote = InnovacionAPI(base: api, store: InnovacionKeychainStore())
             innovacionAPI = remote
             auth = InnovacionAuthRepository(api: remote)
             classes = InnovacionClassRepository(api: remote, classroomIDs:

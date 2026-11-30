@@ -2,7 +2,7 @@ import Foundation
 import Domain
 import CoreKit
 
-/// Adaptador experimental del backend Fastify. Sesión aislada de Sanctum y de URLSession.shared.
+/// Adaptador experimental del backend Fastify. Bearer móvil aislado de Sanctum y de URLSession.shared.
 private final class InnovacionNoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
@@ -12,22 +12,23 @@ public actor InnovacionAPI {
     private let store: KeyValueStore
     private let session: URLSession
     private let key: String
-    private var cookie: String?
+    private var token: String?
     private var loaded = false
     public init(base: URL, store: KeyValueStore, session: URLSession? = nil) {
         self.base = base; self.store = store
-        key = "innovacion.cookie." + base.absoluteString
+        key = "innovacion.token." + base.absoluteString
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         self.session = session ?? URLSession(configuration: config, delegate: InnovacionNoRedirect(), delegateQueue: nil)
     }
     public func request(_ path: String, method: String = "GET", body: [String: Any]? = nil,
                         remember: Bool? = nil) async throws -> Data {
-        if !loaded { cookie = await store.get(key); loaded = true }
+        if !loaded { token = await store.get(key); loaded = true }
         var req = URLRequest(url: base.appendingPathComponent(path), timeoutInterval: 15)
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let cookie { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
+        req.setValue("mobile", forHTTPHeaderField: "X-Client")
+        if let token { req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -42,27 +43,26 @@ public actor InnovacionAPI {
                            message: error?["message"] as? String ?? detail?["message"] as? String ?? "HTTP \(http.statusCode)", retryable: false)
         }
         if let remember {
-            let headers = http.allHeaderFields.reduce(into: [String: String]()) { $0[String(describing: $1.key)] = String(describing: $1.value) }
-            guard let c = HTTPCookie.cookies(withResponseHeaderFields: headers, for: base).first(where: { $0.name == "aula_session" }),
-                  !c.value.isEmpty, !c.isSecure || base.scheme == "https" else {
-                throw AppError(.unauthorized, message: "El servidor no entregó una cookie de sesión utilizable")
-            }
-            cookie = "\(c.name)=\(c.value)"
-            await store.set(remember ? cookie : nil, forKey: key)
+            struct Login: Decodable { struct Body: Decodable { let token: String }; let data: Body }
+            let value = try JSONDecoder().decode(Login.self, from: data).data.token
+            guard !value.isEmpty else { throw AppError(.unauthorized, message: "El servidor no entregó un token móvil") }
+            token = value
+            await store.set(remember ? token : nil, forKey: key)
         }
         return data
     }
     public func socketRequest(classroomID: String, origin: String?) async throws -> URLRequest {
-        if !loaded { cookie = await store.get(key); loaded = true }
-        guard let cookie else { throw AppError(.unauthorized, message: "Inicia sesión antes de entrar al aula") }
+        if !loaded { token = await store.get(key); loaded = true }
+        guard let token else { throw AppError(.unauthorized, message: "Inicia sesión antes de entrar al aula") }
         var parts = URLComponents(url: base.appendingPathComponent("api/classrooms/\(classroomID)/ws"), resolvingAgainstBaseURL: false)!
         parts.scheme = base.scheme == "https" ? "wss" : "ws"
         var request = URLRequest(url: parts.url!, timeoutInterval: 15)
-        request.setValue(cookie, forHTTPHeaderField: "Cookie")
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.setValue("mobile", forHTTPHeaderField: "X-Client")
         if let origin { request.setValue(origin, forHTTPHeaderField: "Origin") }
         return request
     }
-    public func clear() async { cookie = nil; loaded = true; await store.set(nil, forKey: key) }
+    public func clear() async { token = nil; loaded = true; await store.set(nil, forKey: key) }
 }
 
 struct InnovacionUser: Decodable {
@@ -126,10 +126,21 @@ public actor InnovacionClassRepository: ClassRepository {
         return try JSONDecoder().decode(InnovacionSessionResponse.self, from: data).data.session
     }
     public func classes(for user: User) async throws -> [ClassCourse] {
-        guard !classroomIDs.isEmpty else { throw AppError(.generic, message: "Configura --innovacion-classrooms con los UUID de las aulas; el backend aún no publica el catálogo") }
         knownUsers = [user]
+        let ids: [String]
+        if classroomIDs.isEmpty {
+            struct Catalog: Decodable {
+                struct Body: Decodable { let classrooms: [Room] }
+                struct Room: Decodable { let id: String; let liveSession: Live? }
+                struct Live: Decodable { let id: String }
+                let data: Body
+            }
+            let response = try await api.request("api/classrooms")
+            ids = try JSONDecoder().decode(Catalog.self, from: response).data.classrooms
+                .filter { $0.liveSession != nil }.map(\.id)
+        } else { ids = classroomIDs }
         var result: [ClassCourse] = []
-        for id in classroomIDs {
+        for id in ids {
             let s = try await fetch(id)
             if !knownUsers.contains(where: { $0.id == s.teacher.id }) {
                 knownUsers.append(User(id: s.teacher.id, name: s.teacher.name, role: .teacher, email: "", avatar: "", colorARGB: "#FF2563EB"))
@@ -141,8 +152,8 @@ public actor InnovacionClassRepository: ClassRepository {
     public func session(for classId: String) async throws -> LiveSession { try await fetch(classId).domain }
     public func users() async throws -> [User] { knownUsers }
     public func teacherClasses(_ teacherId: String) async throws -> [ClassCourse] {
-        var result: [ClassCourse] = []
-        for id in classroomIDs { let s = try await fetch(id); if s.teacher.id == teacherId { result.append(s.course) } }
-        return result
+        let data = try await api.request("api/auth/me")
+        let user = try JSONDecoder().decode(InnovacionUserResponse.self, from: data).data.user.domain()
+        return try await classes(for: user).filter { $0.teacherId == teacherId }
     }
 }
