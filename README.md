@@ -1,8 +1,8 @@
 # Aula Virtual — App iOS (Pizarra Colaborativa)
 
 App nativa **Swift + SwiftUI** para alumno/maestro del pizarrón colaborativo en tiempo real
-(Curso Laravel Avanzado UVEG). Capa de datos 100 % **mock** (sin backend); la conexión real
-(F7) solo reemplaza `RealtimeChannel` sin tocar dominio ni UI.
+(Curso Laravel Avanzado UVEG). El modo predeterminado es MOCK. También hay transportes para el contrato v0.4
+(WebSocket y Laravel/Reverb), y un adaptador experimental para el backend Innovación.
 
 ## Requisitos
 - Xcode 15+ (probado con 16/27), Swift 5.9+, iOS 16 mínimo.
@@ -67,3 +67,44 @@ Sin flag, la app funciona 100% con mocks (default del curso).
 **F0** fundaciones ✅ · **F1** acceso+clases ✅ · **F2** canvas 3 capas ⭐✅ · **F3** lápiz+realtime mock ⭐✅ ·
 **F4** llamada UI + perfiles DISCONNECT ✅ · **F5** pulido (parcial) · **F6** entregables ✅ · **F7** backend real ⬜.
 Detalle: `docs/PLAN_FRONTEND_MOVIL.md` (repositorio raíz del proyecto).
+
+
+## Integración experimental con backend Innovación (Fastify)
+
+Activación explícita; no reemplaza Laravel/Reverb ni el modo MOCK.
+Implementa login por `/api/auth/login`, restauración por `/api/auth/me`, logout,
+cookie `aula_session` aislada por servidor y consulta de aulas por UUID.
+El WebSocket `/api/classrooms/:id/ws` permite ver los trazos remotos y recuperar
+el estado al reconectar. Convierte el mundo 1600×900 a 2048×1152.
+
+**Solo lectura:** no publica trazos, ACKs ficticios, turnos ni operaciones offline.
+Los controles de edición y llamada se ocultan. Faltan catálogo de materias,
+turnos con vencimiento y confirmación/reconciliación de operaciones en el backend.
+La lista de UUID se separa con comas y cada aula se valida con la sesión real;
+no se muestran materias ni trazos de fixtures en este modo. Un error de cualquier
+aula detiene la carga de la lista y muestra el mensaje del servidor.
+
+Tras compilar e instalar, cerrar completamente la app y ejecutar:
+
+```bash
+xcrun simctl launch booted mx.uveg.aulavirtual.pizarra \
+  --backend-innovacion --api http://127.0.0.1:4002 \
+  --innovacion-classrooms UUID_REAL_DEL_AULA \
+  --innovacion-origin http://localhost:3000
+```
+
+Para equipos físicos, sustituir la dirección por la IP LAN del Mac y el puerto
+por el de su API. `Origin` debe coincidir con un valor de `CORS_ORIGIN`; se exige
+en producción y no sustituye la cookie ni los permisos. El servidor debe usar
+`AUTH_DEV_USER=` vacío para probar autenticación real. La cookie debe llamarse
+`aula_session`; en producción usar HTTPS/WSS. Solo se persiste al marcar recordar.
+Los accesos rápidos de la demo original pertenecen a MOCK/Laravel: en este modo,
+introducir credenciales del backend Innovación (su seed: `profesor.demo` o
+`alumno.demo`, contraseña `Demo1234!`). No ejecutar su seed sobre datos compartidos.
+
+Las pruebas de contrato cubren cookies, errores, roles, coordenadas y observación.
+La prueba real se habilita con `INNOVACION_API=http://127.0.0.1:4002` e
+`INNOVACION_CLASSROOM=UUID_REAL_DEL_AULA` antes del comando de tests habitual.
+Usa una base exclusiva con el seed demo: abre dos sockets como profesor, publica
+un trazo temporal, comprueba su recepción nativa y lo elimina. No usar esta prueba
+contra una clase real.

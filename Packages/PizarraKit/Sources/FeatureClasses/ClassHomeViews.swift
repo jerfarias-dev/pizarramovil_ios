@@ -73,11 +73,11 @@ public struct ClassesHomeView: View {
                     switch vm.state {
                     case .idle, .loading:
                         ProgressView("Cargando materias…").frame(maxWidth: .infinity).padding(24)
-                    case .error:
+                    case .error(let error):
                         AppCard {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text("No pudimos cargar tus materias.").font(.headline).foregroundStyle(AVColor.ink)
-                                Text("Comprueba tu conexión e inténtalo de nuevo.").foregroundStyle(AVColor.inkMuted)
+                                Text(error.message).foregroundStyle(AVColor.inkMuted)
                                 PrimaryButton("Reintentar") { Task { await vm.load() } }
                             }
                         }

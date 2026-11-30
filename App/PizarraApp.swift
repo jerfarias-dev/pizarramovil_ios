@@ -26,22 +26,37 @@ final class AppModel: ObservableObject {
         guard let i = a.firstIndex(of: "--api"), i + 1 < a.count else { return nil }
         return URL(string: a[i + 1])
     }
+    static var innovacionMode: Bool { CommandLine.arguments.contains("--backend-innovacion") }
+    static func option(_ name: String) -> String? {
+        let a = CommandLine.arguments
+        guard let i = a.firstIndex(of: name), i + 1 < a.count else { return nil }
+        return a[i + 1]
+    }
+    let innovacionAPI: InnovacionAPI?
     let auth: AuthRepository
     let classes: ClassRepository
     lazy var authVM = AuthViewModel(auth: auth,
-        registration: Self.backendReverb() == nil ? nil : auth as? RegistrationRepository)
+        registration: Self.innovacionMode || Self.backendReverb() == nil ? nil : auth as? RegistrationRepository)
     var users: [User] = []
 
     init() {
         let kv = UserDefaultsStore()
-        if let api = Self.apiURL() {
+        if Self.innovacionMode, let api = Self.apiURL() {
+            let remote = InnovacionAPI(base: api, store: kv)
+            innovacionAPI = remote
+            auth = InnovacionAuthRepository(api: remote)
+            classes = InnovacionClassRepository(api: remote, classroomIDs:
+                (Self.option("--innovacion-classrooms") ?? "").split(separator: ",").map(String.init))
+        } else if let api = Self.apiURL() {
+            innovacionAPI = nil
             auth = HttpAuthRepository(base: api, store: kv)
             classes = HttpClassRepository(base: api) { await HttpAuthRepository.readToken(store: kv) }
         } else {
+            innovacionAPI = nil
             auth = MockAuthRepository(store: kv)
             classes = MockClassRepository()
         }
-        users = (try? Fixtures.users()) ?? []
+        users = Self.innovacionMode ? [] : (try? Fixtures.users()) ?? []
     }
 
     func bootResume() async {
@@ -65,18 +80,26 @@ final class AppModel: ObservableObject {
     func join(classId: String, user: User) async {
         do {
             let session = try await classes.session(for: classId)
-            let fixtureScene = try Fixtures.loadScene()
+            let fixtureScene = Self.innovacionMode
+                ? BoardScene(sceneBaseSeq: 0, current: 1, pages: [ScenePage(index: 1, objects: [])])
+                : try Fixtures.loadScene()
             let scene: BoardScene
             if Self.apiURL() != nil,
                let persisted = await (classes as? HttpClassRepository)?.persistedScene(sid: session.id) {
                 scene = persisted
             } else { scene = fixtureScene }
-            let allUsers = users.isEmpty ? (try? Fixtures.users()) ?? [] : users
+            let allUsers = Self.innovacionMode ? (try await classes.users())
+                : (users.isEmpty ? (try? Fixtures.users()) ?? [] : users)
             let queue = try JsonlOfflineQueue()
             let store = SceneStore(scene: scene)
             let channel: any RealtimeChannel
             let core: ServerCore?
-            if Self.apiURL() != nil, let rv = Self.backendReverb() {   // LARAVEL MODE: http publish + reverb receive
+            if let api = innovacionAPI {
+                let observer = InnovacionObserverChannel(me: user, sessionId: session.id,
+                    classroomID: classId, api: api, origin: Self.option("--innovacion-origin"))
+                channel = observer; core = nil
+                Task { await observer.open() }
+            } else if Self.apiURL() != nil, let rv = Self.backendReverb() {   // LARAVEL MODE: http publish + reverb receive
                 let tok = await HttpAuthRepository.readToken(store: UserDefaultsStore()) ?? user.id
                 let ch = LaravelHttpReverbChannel(
                     me: user, sessionId: session.id,

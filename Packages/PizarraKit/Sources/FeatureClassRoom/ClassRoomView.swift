@@ -22,10 +22,16 @@ public struct ClassRoomView: View {
             VStack(spacing: 0) {
                 topBar
                     .opacity(chromeVisible ? 1 : 0).frame(height: chromeVisible ? nil : 0)
-                boardArea
+                if vm.isReadOnlyIntegration {
+                    Text("Innovación · Solo lectura · Audio y edición pendientes")
+                        .font(.caption).padding(6).frame(maxWidth: .infinity).background(Color.yellow.opacity(0.2))
+                }
+                if vm.isReadOnlyIntegration { observerBoard } else { boardArea }
                 callStrip
+                    .hiddenIfIntegration(vm.isReadOnlyIntegration)
                     .opacity(chromeVisible ? 1 : 0).frame(height: chromeVisible ? nil : 0)
                 bottomBar
+                    .hiddenIfIntegration(vm.isReadOnlyIntegration)
                     .opacity(chromeVisible ? 1 : 0).frame(height: chromeVisible ? nil : 0)
             }
             .overlay(alignment: .bottomTrailing) {
@@ -42,7 +48,12 @@ public struct ClassRoomView: View {
             toastLayer
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in elapsed += 1 }
-        .onAppear { vm.startCall() }
+        .onAppear { if !vm.isReadOnlyIntegration { vm.startCall() } }
+        .onDisappear { vm.closeObserver() }
+        .confirmationDialog("¿Salir de la clase?", isPresented: $showExitConfirm) {
+            Button("Salir de la clase", role: .destructive) { onExit() }
+            Button("Quedarme", role: .cancel) {}
+        }
         // F5 inmersivo: el chrome se oculta tras 4 s sin interacción (se revela con el ojo)
         .task(id: idleTick) {
             if CommandLine.arguments.contains("--qa-chrome-always") { return }
@@ -72,7 +83,7 @@ public struct ClassRoomView: View {
                 Text(vm.phaseChip.label).font(AVFont.caption).foregroundStyle(.white)
                     .accessibilityIdentifier("statusChip")
             }
-            Button { vm.showParticipants.toggle() } label: {
+            Button { if !vm.isReadOnlyIntegration { vm.showParticipants.toggle() } } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "person.2.fill")
                     Text("\(vm.participants.count)").bold()
@@ -97,6 +108,16 @@ public struct ClassRoomView: View {
     @State private var textDraft = ""
     @State private var exportURL: URL?
     @State private var showExport = false
+
+    private var observerBoard: some View {
+        GeometryReader { geo in
+            LayeredBoardView(store: vm.store, camera: vm.camera, canDraw: false, pencilOnly: false,
+                onBegin: { _ in }, onChange: { _, _ in }, onEnd: { _ in },
+                lastColor: vm.color, lastWidth: vm.width, cursorLabels: [:], latencyUserId: nil)
+                .onAppear { vm.viewSize = geo.size }
+                .onChange(of: geo.size) { vm.viewSize = $0 }
+        }
+    }
 
     private var boardArea: some View {
         GeometryReader { geo in
@@ -319,10 +340,7 @@ public struct ClassRoomView: View {
         .padding(.horizontal, AVSpacing.m).padding(.vertical, 10)
         .background(AVColor.surface)
         .overlay(Rectangle().fill(AVColor.cardStroke).frame(height: 0.5), alignment: .top)
-        .confirmationDialog("¿Salir de la clase?", isPresented: $showExitConfirm) {
-            Button("Salir de la clase", role: .destructive) { onExit() }
-            Button("Quedarme", role: .cancel) {}
-        }
+
         .sheet(isPresented: $showQA) {
             VStack(alignment: .leading, spacing: AVSpacing.m) {
                 Text("Sala simulada (F3)").font(.headline)
@@ -472,3 +490,9 @@ public struct ClassRoomView: View {
 }
 
 
+
+private extension View {
+    @ViewBuilder func hiddenIfIntegration(_ hidden: Bool) -> some View {
+        if hidden { self.hidden().frame(height: 0).clipped() } else { self }
+    }
+}

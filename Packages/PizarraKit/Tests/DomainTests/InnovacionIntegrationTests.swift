@@ -1,0 +1,148 @@
+import XCTest
+import Foundation
+@testable import Data
+import Domain
+import CoreKit
+
+private actor InnovacionMemory: KeyValueStore {
+    var values: [String: String] = [:]
+    func set(_ value: String?, forKey key: String) { values[key] = value }
+    func get(_ key: String) -> String? { values[key] }
+    func setBool(_ value: Bool?, forKey key: String) {}
+    func bool(_ key: String) -> Bool? { nil }
+}
+private final class InnovacionProtocol: URLProtocol {
+    static var handler: ((URLRequest) throws -> (Int, [String: String], String))!
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        do {
+            let (status, headers, body) = try Self.handler(request)
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(body.utf8)); client?.urlProtocolDidFinishLoading(self)
+        } catch { client?.urlProtocol(self, didFailWithError: error) }
+    }
+    override func stopLoading() {}
+}
+final class InnovacionIntegrationTests: XCTestCase {
+    private let user = ##"{"data":{"user":{"id":"u1","name":"Ana Demo","email":"ana@example.test","role":"alumno"}}}"##
+    private func api(_ store: InnovacionMemory) -> InnovacionAPI {
+        let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [InnovacionProtocol.self]
+        c.httpShouldSetCookies = false
+        return InnovacionAPI(base: URL(string: "http://innovacion.test:4000")!, store: store, session: URLSession(configuration: c))
+    }
+    func testLoginUsesCookieWithoutBearerAndDoesNotPersistWhenNotRemembered() async throws {
+        let store = InnovacionMemory(); let api = api(store); let auth = InnovacionAuthRepository(api: api)
+        let response = user
+        InnovacionProtocol.handler = { req in
+            XCTAssertNil(req.value(forHTTPHeaderField: "Authorization"))
+            if req.url!.path.hasSuffix("login") {
+                XCTAssertEqual(req.httpMethod, "POST")
+                return (200, ["Set-Cookie": "aula_session=test-session; Path=/; HttpOnly"], response)
+            }
+            XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "aula_session=test-session")
+            return (200, [:], response)
+        }
+        let u = try await auth.login(user: "ana", password: "secret", remember: false)
+        XCTAssertEqual(u.role, .student)
+        let resumed = await auth.resumeSession(); XCTAssertEqual(resumed?.id, "u1")
+        let persisted = await store.get("innovacion.cookie.http://innovacion.test:4000"); XCTAssertNil(persisted)
+    }
+    func testExpiredSessionClearsRememberedCookieAndShowsServerMessage() async throws {
+        let store = InnovacionMemory(); let api = api(store)
+        let response = user
+        InnovacionProtocol.handler = { _ in (200, ["Set-Cookie": "aula_session=test; Path=/"], response) }
+        _ = try await InnovacionAuthRepository(api: api).login(user: "ana", password: "secret", remember: true)
+        InnovacionProtocol.handler = { _ in (401, [:], ##"{"message":"Inicia sesión para continuar.","code":"unauthorized"}"##) }
+        do { _ = try await api.request("api/auth/me"); XCTFail("Expected 401") }
+        catch { XCTAssertEqual((error as? CoreKit.AppError)?.message, "Inicia sesión para continuar.") }
+        let persisted = await store.get("innovacion.cookie.http://innovacion.test:4000"); XCTAssertNil(persisted)
+    }
+    func testUnknownRoleIsRejectedAndCoordinatesAreScaled() throws {
+        let unknown = Data(##"{"id":"x","name":"X","email":"x@test","role":"owner"}"##.utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(InnovacionUser.self, from: unknown).domain())
+        let raw = Data(##"{"id":"s","authorId":"u","tool":"rectangle","color":"#2563eb","width":4,"points":[{"x":1600,"y":900}]}"##.utf8)
+        let stroke = try JSONDecoder().decode(InnovacionStroke.self, from: raw).domain()
+        XCTAssertEqual(stroke.points, [WorldPoint(2048, 1152)])
+        XCTAssertEqual(stroke.tool, .rect); XCTAssertEqual(stroke.colorARGB, "#FF2563EB")
+    }
+    func testObserverRestoresSnapshotAndAppliesRemoteAppendAndRemove() async throws {
+        let u = User(id: "u", name: "Ana", role: .student, email: "", avatar: "", colorARGB: "#FF000000")
+        let ch = InnovacionObserverChannel(me: u, sessionId: "s", classroomID: "c", api: api(InnovacionMemory()))
+        var it = ch.events().makeAsyncIterator()
+        try await ch.consume(Data(##"{"type":"whiteboard.state","data":{"strokes":[{"id":"s1","authorId":"p","tool":"pen","color":"#2563eb","width":4,"points":[{"x":0,"y":0}]}]}}"##.utf8))
+        _ = await it.next(); _ = await it.next(); _ = await it.next()
+        try await ch.consume(Data(##"{"type":"whiteboard.stroke.appended","data":{"strokeId":"s1","points":[{"x":1600,"y":900}]}}"##.utf8))
+        guard case .doc(_, .snapshot(let scene), _)? = await it.next(), case .stroke(let s) = scene.pages[0].objects[0] else { return XCTFail("Missing snapshot") }
+        XCTAssertEqual(s.points.last, WorldPoint(2048, 1152))
+        try await ch.consume(Data(##"{"type":"whiteboard.stroke.removed","data":{"strokeId":"s1"}}"##.utf8))
+        guard case .doc(_, .snapshot(let empty), _)? = await it.next() else { return XCTFail("Missing removal") }
+        XCTAssertTrue(empty.pages[0].objects.isEmpty)
+        do { try await ch.send(doc: .strokeEnd(strokeId: "s1"), clientMsgId: "m1"); XCTFail("Observer allowed edit") } catch {}
+    }
+}
+
+private actor InnovacionInbox {
+    var connected = false
+    var scene: BoardScene?
+    func receive(_ e: ServerEvent) {
+        if case .phase(.connected) = e { connected = true }
+        if case .doc(_, .snapshot(let s), _) = e { scene = s }
+    }
+    func reset() { connected = false; scene = nil }
+    func contains(_ id: String, points: Int) -> Bool {
+        scene?.pages.flatMap(\.objects).contains {
+            if case .stroke(let s) = $0 { return s.id == id && s.points.count >= points }; return false
+        } ?? false
+    }
+}
+extension InnovacionIntegrationTests {
+    func testRealBackendLoginAndWebSocketObservation() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let raw = env["INNOVACION_API"], let base = URL(string: raw), let room = env["INNOVACION_CLASSROOM"] else {
+            throw XCTSkip("Requiere backend Innovación aislado y UUID de aula")
+        }
+        let api = InnovacionAPI(base: base, store: InnovacionMemory())
+        let auth = InnovacionAuthRepository(api: api)
+        let user = try await auth.login(user: "profesor.demo", password: "Demo1234!", remember: false)
+        let classes = InnovacionClassRepository(api: api, classroomIDs: [room])
+        let courses = try await classes.classes(for: user)
+        XCTAssertEqual(courses.count, 1)
+        let session = try await classes.session(for: room)
+        let observer = InnovacionObserverChannel(me: user, sessionId: session.id, classroomID: room, api: api)
+        let inbox = InnovacionInbox()
+        let consume = Task { for await event in observer.events() { await inbox.receive(event) } }
+        await observer.open()
+        func wait(_ probe: () async -> Bool) async throws {
+            for _ in 0..<200 { if await probe() { return }; try await Task.sleep(for: .milliseconds(50)) }
+            throw NSError(domain: "InnovacionTimeout", code: 1)
+        }
+        do {
+            try await wait { await inbox.connected }
+            let publisher = URLSession.shared.webSocketTask(with: try await api.socketRequest(classroomID: room, origin: nil))
+            publisher.resume()
+            defer { publisher.cancel(with: .goingAway, reason: nil) }
+            // El hub emite participantes y luego el estado del pizarrón antes de aceptar los trazos.
+            for _ in 0..<2 { _ = try await publisher.receive() }
+            let id = "native-ios-" + UUID().uuidString
+            func send(_ type: String, _ data: [String: Any]) async throws {
+                let raw = try JSONSerialization.data(withJSONObject: ["type": type, "data": data])
+                try await publisher.send(.data(raw))
+            }
+            try await send("whiteboard.stroke.started", ["stroke": ["id": id, "authorId": user.id,
+                "tool": "pen", "color": "#2563eb", "width": 4, "points": [["x": 10, "y": 20]]]])
+            try await send("whiteboard.stroke.appended", ["strokeId": id, "points": [["x": 1600, "y": 900]]])
+            try await send("whiteboard.stroke.ended", ["strokeId": id])
+            try await wait { await inbox.contains(id, points: 2) }
+            await observer.simulateLinkDrop()
+            await inbox.reset()
+            await observer.simulateLinkRestore()
+            try await wait { await inbox.contains(id, points: 2) }
+            try await send("whiteboard.stroke.removed", ["strokeId": id])
+            try await wait { !(await inbox.contains(id, points: 1)) }
+        } catch {
+            consume.cancel(); await observer.simulateLinkDrop(); await auth.logout(); throw error
+        }
+        consume.cancel(); try await observer.send(control: .leave(userId: user.id)); await auth.logout()
+    }
+}

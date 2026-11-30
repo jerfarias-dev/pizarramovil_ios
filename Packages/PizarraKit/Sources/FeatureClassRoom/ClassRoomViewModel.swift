@@ -42,6 +42,7 @@ public final class ClassRoomViewModel: ObservableObject {
     // MARK: F3 — SimulatedRoomBus: bots que comparten lápiz con el humano
 
     private let core: ServerCore?
+    public var isReadOnlyIntegration: Bool { channel is InnovacionObserverChannel }
     public var isLiveBackend: Bool { core == nil }
     private var bots: [PeerBot] = []
     public var botCount: Int { bots.count }
@@ -106,7 +107,7 @@ public final class ClassRoomViewModel: ObservableObject {
     // MARK: - Lápiz (plan §2.2)
 
     public var canDraw: Bool {
-        guard sessionStatus == .live else { return false } // F5: pausa/fin bloquean edición
+        guard !isReadOnlyIntegration, sessionStatus == .live else { return false } // F5: pausa/fin bloquean edición
         let live: Bool
         switch phase {
         case .connected, .lagged, .reconnecting: live = true // cola local en reconnecting (D-Offline-1)
@@ -122,6 +123,11 @@ public final class ClassRoomViewModel: ObservableObject {
     public var isTeacher: Bool { me.role == .teacher }
     public var holderName: String {
         pencil.holderId.flatMap { usersById[$0]?.name ?? $0 } ?? "Libre"
+    }
+
+    public func closeObserver() {
+        guard isReadOnlyIntegration else { return }
+        Task { try? await channel.send(control: .leave(userId: me.id)) }
     }
 
     public func takePencil() { Task { try? await channel.send(control: .pencilTake(userId: me.id)) } }
