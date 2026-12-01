@@ -7,11 +7,15 @@ import UIKit
 public enum AVColor {
     private static func hex(_ s: String) -> Color { AVColor.parse(s) }
 
-    /// Color dinámico light/dark (iOS 15+); sin UIKit (host CI) cae al valor light.
-    private static func dyn(_ lightHex: String, _ darkHex: String) -> Color {
+    /// Color dinámico light/dark con variante opcional de alto contraste (iOS 15+).
+    /// Sin UIKit (host CI) cae al valor light.
+    private static func dyn(_ lightHex: String, _ darkHex: String, highContrast: String? = nil) -> Color {
         #if canImport(UIKit)
         return Color(UIColor { traits in
-            uiColor(traits.userInterfaceStyle == .dark ? darkHex : lightHex)
+            let isDark = traits.userInterfaceStyle == .dark
+            let high = traits.accessibilityContrast == .high || UIAccessibility.isDarkerSystemColorsEnabled
+            if high, let highContrast { return uiColor(highContrast) }
+            return uiColor(isDark ? darkHex : lightHex)
         })
         #else
         return parse(lightHex)
@@ -51,7 +55,7 @@ public enum AVColor {
     public static let leaveRed = hex("#EF4444")
     public static let warnAmber = hex("#F59E0B")
     public static let ink = dyn("#111827", "#EDF1F7")
-    public static let inkMuted = dyn("#6B7280", "#9AA4B2")
+    public static let inkMuted = dyn("#6B7280", "#9AA4B2", highContrast: "#374151")
     public static let cardStroke = dyn("#E5E7EB", "#2A3342")
 }
 
@@ -64,8 +68,16 @@ public enum AVRadius {
 }
 
 public enum AVFont {
-    public static func title(_ size: CGFloat = 28) -> Font { .system(size: size, weight: .bold, design: .default) }
-    public static let body = Font.system(size: 16, weight: .regular)
-    public static let caption = Font.system(size: 13, weight: .regular)
-    public static let monoTimer = Font.system(size: 15, weight: .semibold, design: .rounded)
+    /// Los tamaños fijos se usan solo en encabezados decorativos; el resto usa estilos de texto
+    /// para respetar Dynamic Type (Ajustes → Tamaño de texto).
+    public static func title(_ size: CGFloat = 28) -> Font {
+        switch size {
+        case ..<20: return .system(.title3, design: .default).weight(.bold)
+        case ..<26: return .system(.title2, design: .default).weight(.bold)
+        default: return .system(.title, design: .default).weight(.bold)
+        }
+    }
+    public static let body = Font.body
+    public static let caption = Font.caption
+    public static let monoTimer = Font.system(.footnote, design: .rounded).weight(.semibold)
 }

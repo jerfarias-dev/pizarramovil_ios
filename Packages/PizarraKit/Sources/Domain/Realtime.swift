@@ -94,9 +94,16 @@ public protocol AuthRepository: Sendable {
     func logout() async
 }
 
+/// Alta pública de alumnos contra el backend Innovación. El servidor fija el rol `alumno`.
 public protocol RegistrationRepository: Sendable {
-    func register(name: String, email: String, matricula: String?, password: String,
-                  role: Role, remember: Bool) async throws -> User
+    func register(name: String, username: String, email: String,
+                  password: String, remember: Bool) async throws -> User
+}
+
+/// Eliminación de la cuenta desde la app (Apple 5.1.1(v) / Google Play).
+/// Solo lo implementan los repositorios conectados a un backend real.
+public protocol AccountDeletionRepository: Sendable {
+    func deleteAccount() async throws
 }
 
 public protocol ClassRepository: Sendable {

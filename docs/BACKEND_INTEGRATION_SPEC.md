@@ -1,4 +1,8 @@
-# One-pager de integración — Backend (hoy Node propio · objetivo final **Laravel 13 + Reverb**)
+# One-pager de integración — Backend
+
+> **Documento histórico (01/12/2026).** El backend real es `backend-innovacion` y el transporte
+> Laravel/Reverb (`ReverbPusherChannel`, `LaravelHttpReverbChannel`, `HttpRepositories`) se **eliminó
+> del código móvil**. Las referencias a Laravel/Reverb de este archivo solo describen el contrato v0.4.
 
 **De:** equipo Móvil (iOS nativo + Android nativo) · **Fecha:** 25/11/2026 · **Estable:** contrato v0.4
 
@@ -11,7 +15,8 @@
   (protocolo Pusher implementado a mano, sin SDKs, con `POST /broadcasting/auth` estándar).
 - `contract/tools/ref-server/ref-server.mjs`: referencia ejecutable en Node (~250 líneas) con la
   MISMA semántica — útil como oracle para escribir sus eventos/broadcasts y sus tests de Pest.
-- Suite de conformance: `bash qa_conformance.sh` (checks C1–C5) — pasable contra su Reverb real.
+- Suite de conformance histórica (C1–C5). `qa_conformance.sh` se retiró junto con `backend-laravel`;
+  hoy se usa el `contract/tools/ref-server` incluido en esta app.
 
 ## Qué activar del lado de ustedes
 1. `composer require laravel/reverb` + `php artisan reverb:install` (app key, puerto 8080 ws).

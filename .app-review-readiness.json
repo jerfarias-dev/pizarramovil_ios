@@ -1,0 +1,19 @@
+{
+  "build": "0.1.0 (1)",
+  "checked_on": "2026-11-30",
+  "enforce": false,
+  "checks": {
+    "demo_account": "todo",
+    "live_backend": "todo",
+    "review_notes": "todo",
+    "screenshots_match_build": "todo",
+    "account_deletion_device_test": "todo",
+    "privacy_labels_match_runtime": "todo",
+    "iap_reachable_by_reviewer": "n/a"
+  },
+  "notes": {
+    "iap_reachable_by_reviewer": "La app no vende bienes ni suscripciones; no hay compras dentro de la app.",
+    "demo_account": "Crear una cuenta alumno real en el backend de producción y anotarla en App Store Connect antes de enviar.",
+    "account_deletion_device_test": "El flujo está implementado (Cuenta y privacidad → Eliminar mi cuenta); falta probarlo en dispositivo con una cuenta de producción."
+  }
+}

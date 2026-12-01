@@ -58,6 +58,7 @@ public enum UiState<T: Equatable>: Equatable {
 public struct LoginView: View {
     @ObservedObject var vm: AuthViewModel
     @State private var showsRegistration = false
+    @State private var showsPrivacy = false
     var onLogged: (User) -> Void
 
     public init(vm: AuthViewModel, onLogged: @escaping (User) -> Void) {
@@ -82,6 +83,7 @@ public struct LoginView: View {
                 }
             }
         }
+        .sheet(isPresented: $showsPrivacy) { PrivacyPolicyView() }
         .onChange(of: vm.state) { newValue in
             if case .data(let u) = newValue { onLogged(u) }
         }
@@ -92,8 +94,8 @@ public struct LoginView: View {
             LinearGradient(colors: [AVColor.brandNavy, AVColor.brandNavySoft, AVColor.brandPrimary],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             VStack(alignment: .leading, spacing: AVSpacing.m) {
-                Image(systemName: "graduationcap.fill").font(.system(size: 56)).foregroundStyle(.white)
-                Text("Aula Virtual").font(.system(size: 40, weight: .heavy)).foregroundStyle(.white)
+                Image(systemName: "graduationcap.fill").font(.largeTitle).foregroundStyle(.white)
+                Text("Aula Virtual").font(.largeTitle.weight(.heavy)).foregroundStyle(.white)
                 Text("Clases en tiempo real,\ninteractivas y colaborativas")
                     .font(.title3).foregroundStyle(.white.opacity(0.9))
                 VStack(alignment: .leading, spacing: 12) {
@@ -115,7 +117,7 @@ public struct LoginView: View {
             VStack(spacing: AVSpacing.l) {
                 VStack(spacing: 6) {
                     Image(systemName: "graduationcap.fill")
-                        .font(.system(size: 44)).foregroundStyle(AVColor.brandInk)
+                        .font(.largeTitle).foregroundStyle(AVColor.brandInk)
                     Text("Inicia sesión en tu cuenta")
                         .font(AVFont.title(22)).foregroundStyle(AVColor.ink)
                 }.padding(.top, AVSpacing.xl)
@@ -190,6 +192,11 @@ public struct LoginView: View {
                         .accessibilityIdentifier(acc.role == .teacher ? "demoTeacher" : "demoStudent")
                     }
                 }
+
+                Button("Privacidad y datos") { showsPrivacy = true }
+                    .font(AVFont.caption)
+                    .foregroundStyle(AVColor.brandInk)
+                    .accessibilityIdentifier("openPrivacy")
             }
             .padding(AVSpacing.l)
             .frame(maxWidth: 420)

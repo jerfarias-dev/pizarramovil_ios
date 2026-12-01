@@ -91,6 +91,25 @@ final class InnovacionIntegrationTests: XCTestCase {
         XCTAssertEqual(moved.points.first,WorldPoint(256,384))
     }
 
+    func testPencilRequestAndReadableServerError() async throws {
+        let message="Solicita el lápiz; el profesor decide a quién se lo da."
+        XCTAssertEqual(AppError(.generic,message:message).localizedDescription,message)
+        let u=User(id:"u",name:"Ana",role:.student,email:"",avatar:"",colorARGB:"#FF000000")
+        let ch=InnovacionChannel(me:u,sessionId:"s",classroomID:"c",api:api(InnovacionMemory()))
+        InnovacionProtocol.handler={ request in
+            XCTAssertEqual(request.httpMethod,"POST")
+            XCTAssertTrue(request.url!.path.hasSuffix("/pencil/request"))
+            return (200,[:],##"{"data":{"queue":[{"userId":"u"}]}}"##)
+        }
+        try await ch.send(control:.pencilTake(userId:u.id))
+        let requested=await ch.pencilRequested;XCTAssertTrue(requested)
+        var events=ch.events().makeAsyncIterator()
+        guard case .pencil(_,let note)? = await events.next() else { return XCTFail("Missing request confirmation") }
+        XCTAssertEqual(note,"Solicitud de lápiz enviada al docente")
+        try await ch.consume(Data(##"{"type":"pencil.changed","data":{"holderId":"u","expiresAt":9999999999999}}"##.utf8))
+        let pending=await ch.pencilRequested;XCTAssertFalse(pending)
+    }
+
     func testUnknownRoleIsRejectedAndCoordinatesAreScaled() throws {
         let unknown = Data(##"{"id":"x","name":"X","email":"x@test","role":"owner"}"##.utf8)
         XCTAssertThrowsError(try JSONDecoder().decode(InnovacionUser.self, from: unknown).domain())

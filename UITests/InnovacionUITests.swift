@@ -77,6 +77,34 @@ final class InnovacionUITests: XCTestCase {
             until("El trazo del iPad no se confirmó") { count()==2 }
             print("WEB_MOBILE_IPAD_SENT")
         }
+        if env["INNOVACION_UI_PENCIL_EXCLUSIVE"] == "1" {
+            let pencil=app.buttons["pencilButton"],board=app.descendants(matching:.any)["boardStats"]
+            func count()->Int { Int(board.label.split(separator:" ").first ?? "") ?? 0 }
+            func until(_ message:String,_ probe:()->Bool) {
+                let deadline=Date().addingTimeInterval(120)
+                while !probe() && Date()<deadline { Thread.sleep(forTimeInterval:0.25) }
+                XCTAssertTrue(probe(),message)
+            }
+            XCTAssertTrue(pencil.label.contains("Solicitar"),pencil.label)
+            let before=count()
+            pencil.tap()
+            until("No se confirmó la solicitud") { pencil.label.contains("Solicitud enviada") }
+            print("PENCIL_IPAD_REQUESTED")
+            until("El docente no cedió el lápiz al iPad") { pencil.label.contains("Soltar") }
+            board.coordinate(withNormalizedOffset:CGVector(dx:0.25,dy:0.45)).press(forDuration:0.2,
+                thenDragTo:board.coordinate(withNormalizedOffset:CGVector(dx:0.65,dy:0.55)))
+            until("El iPad no confirmó su trazo") { count()==before+1 }
+            print("PENCIL_IPAD_DREW")
+            until("El iPad no perdió el lápiz al cederlo a Samsung") { !pencil.label.contains("Soltar") }
+            let after=count()
+            board.coordinate(withNormalizedOffset:CGVector(dx:0.3,dy:0.6)).press(forDuration:0.2,
+                thenDragTo:board.coordinate(withNormalizedOffset:CGVector(dx:0.7,dy:0.65)))
+            Thread.sleep(forTimeInterval:1)
+            XCTAssertEqual(count(),after,"El iPad dibujó sin tener el lápiz")
+            print("PENCIL_IPAD_BLOCKED")
+            until("El iPad no recibió el trazo del nuevo titular Samsung") { count()==after+1 }
+            print("PENCIL_EXCLUSIVE_OK")
+        }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Innovacion iPad dibujo compartido"
         screenshot.lifetime = .keepAlways

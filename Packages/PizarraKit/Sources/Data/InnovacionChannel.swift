@@ -56,6 +56,7 @@ public actor InnovacionChannel: RealtimeChannel {
     private var users: [String: User] = [:]
     private var redo: [InnovacionStroke] = []
     private var history: [String] = []
+    public private(set) var pencilRequested = false
     private var currentPageID = "p1"
     private var pageGeneration = 0
     public private(set) var activePageTitle = "Página 1"
@@ -112,10 +113,11 @@ public actor InnovacionChannel: RealtimeChannel {
             }
         }
     }
-    private func emitPencil() { out.yield(.pencil(boardOpen || me.role == .teacher ? pencil : PencilState(), note: nil)) }
+    private func emitPencil(note: String? = nil) { out.yield(.pencil(boardOpen || me.role == .teacher ? pencil : PencilState(), note: note)) }
     private func readPencil(_ value: [String: Any]) {
         pencil = PencilState(holderId: value["holderId"] as? String,
             leaseExpiresAt: (value["expiresAt"] as? NSNumber)?.int64Value)
+        if pencil.holderId == me.id { pencilRequested = false }
         emitPencil()
     }
     private func publishCommitted(_ s: InnovacionStroke, seq: Int64 = 0) throws {
@@ -156,6 +158,9 @@ public actor InnovacionChannel: RealtimeChannel {
             if let p = b["pencil"] as? [String: Any] { readPencil(p) } else { emitPencil() }
             connected = true; out.yield(.phase(.connected))
         case "pencil.changed", "pencil.renewed": readPencil(b)
+        case "pencil.queue.changed":
+            pencilRequested = (b["queue"] as? [[String:Any]] ?? []).contains { $0["userId"] as? String == me.id }
+            emitPencil()
         case "whiteboard.stroke.restored", "whiteboard.stroke.moved": try publishCommitted(stroke(b["stroke"]), seq: (b["seq"] as? NSNumber)?.int64Value ?? 0)
         case "whiteboard.stroke.started":
             let s = try stroke(b["stroke"]); guard !completed.contains(s.id), local[s.id] == nil else { return }
@@ -268,7 +273,11 @@ public actor InnovacionChannel: RealtimeChannel {
         case .leave: await simulateLinkDrop(); _ = try? await api.request("api/classrooms/\(classroomID)/leave", method: "POST", body: [:])
         case .join: open()
         case .resume: break
-        case .pencilTake: lastActivity = Date(); try await pencilAction("take")
+        case .pencilTake:
+            if me.role == .student {
+                try await pencilAction("request"); pencilRequested = true
+                emitPencil(note:"Solicitud de lápiz enviada al docente")
+            } else { lastActivity = Date(); try await pencilAction("take") }
         case .pencilRelease: try await pencilAction("release")
         case .pencilRenew: await renewIfActive()
         case .pencilGrant(_, let id): try await pencilAction("grant", body: ["userId": id])

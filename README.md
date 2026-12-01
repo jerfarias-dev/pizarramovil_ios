@@ -52,16 +52,15 @@ El canal real `WebSocketChannel` ya existe y está testeado. Para correr contra 
 ```bash
 node contract/tools/ref-server/ref-server.mjs 9001      # (o el host del backend real)
 # Xcode → Edit Scheme → Arguments: --backend-ws ws://localhost:9001
-bash qa_conformance.sh                                   # suite propia + self-conformance
+WS_REF=1 swift test --package-path Packages/PizarraKit   # suite WS contra el oracle local
 ```
 Tres modos de backend (cero cambios de UI):
 ```bash
 # 1) mock (default)
-# 2) ws crudo contra el ref-server: --backend-ws ws://localhost:9001
-# 3) Laravel 13 + Reverb (Pusher): --backend-reverb ws://host:6001/app/KEY --api http://host:8081 --key KEY
-#    (con --api Y --backend-reverb = modo LARAVEL: ops por HTTP + recibir por Reverb)
+# 2) Innovación (backend real): --backend-innovacion --api http://IP:4000
+# 3) ws crudo contra el ref-server (solo QA): --backend-ws ws://localhost:9001
 ```
-Sin flag, la app funciona 100% con mocks (default del curso).
+Sin flag, la app funciona 100% con mocks (default del curso). El modo Laravel/Reverb se retiró.
 
 ## Estado del roadmap
 **F0** fundaciones ✅ · **F1** acceso+clases ✅ · **F2** canvas 3 capas ⭐✅ · **F3** lápiz+realtime mock ⭐✅ ·
@@ -72,7 +71,8 @@ Detalle: `docs/PLAN_FRONTEND_MOVIL.md` (repositorio raíz del proyecto).
 ## Integración experimental con backend Innovación (Fastify)
 
 Backend verificado: `cdbf2f8` (2026-11-30), guía `docs/API-MOVIL.md` de ese repo.
-Activación explícita; Laravel/Reverb y MOCK conservan sus transportes.
+Activación explícita con `--backend-innovacion --api http://IP:4000`. Es el único backend real:
+el transporte Laravel/Reverb se eliminó del código y MOCK/ws crudo siguen disponibles para QA.
 
 - Login `/api/auth/login` con `X-Client: mobile`; token Bearer en HTTP y WebSocket,
   nunca en la URL ni mediante cookies. Restauración `/api/auth/me`, logout y limpieza

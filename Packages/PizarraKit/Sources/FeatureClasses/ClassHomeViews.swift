@@ -40,6 +40,7 @@ public final class ClassesViewModel: ObservableObject {
 /// Misma jerarquía y estados para alumno/docente, una columna en teléfono y dos en tablet.
 public struct ClassesHomeView: View {
     @ObservedObject var vm: ClassesViewModel
+    let onAccount: (() -> Void)?
     let onLogout: () -> Void
     private var teacher: Bool { vm.user.role == .teacher }
     private var list: [ClassCourse] {
@@ -47,8 +48,9 @@ public struct ClassesHomeView: View {
         return []
     }
 
-    public init(vm: ClassesViewModel, onLogout: @escaping () -> Void = {}) {
-        self.vm = vm; self.onLogout = onLogout
+    public init(vm: ClassesViewModel, onAccount: (() -> Void)? = nil,
+                onLogout: @escaping () -> Void = {}) {
+        self.vm = vm; self.onAccount = onAccount; self.onLogout = onLogout
     }
 
     public var body: some View {
@@ -62,7 +64,7 @@ public struct ClassesHomeView: View {
                     }
                     hero
                     HStack {
-                        Text("Tus materias").font(.system(size: 22, weight: .bold)).foregroundStyle(AVColor.ink)
+                        Text("Tus materias").font(.title2.weight(.bold)).foregroundStyle(AVColor.ink)
                         Spacer()
                         if case .data = vm.state {
                             Text("\(list.count) \(list.count == 1 ? "materia" : "materias")")
@@ -109,11 +111,21 @@ public struct ClassesHomeView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Image(systemName: "graduationcap.fill").font(.system(size: 22)).foregroundStyle(AVColor.brandInk)
-            Text("Aula Virtual").font(.system(size: 20, weight: .bold)).foregroundStyle(AVColor.ink)
+            Image(systemName: "graduationcap.fill").font(.title2).foregroundStyle(AVColor.brandInk)
+            Text("Aula Virtual").font(.title3.weight(.bold)).foregroundStyle(AVColor.ink)
             Spacer(minLength: 8)
+            if let onAccount {
+                Button(action: onAccount) {
+                    Image(systemName: "person.crop.circle")
+                }
+                .font(.title3)
+                .foregroundStyle(AVColor.inkMuted)
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel("Cuenta y privacidad")
+                .accessibilityIdentifier("homeAccount")
+            }
             Button("Salir", action: onLogout)
-                .font(.system(size: 14, weight: .semibold)).foregroundStyle(AVColor.inkMuted)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(AVColor.inkMuted)
                 .padding(.horizontal, 16).frame(minHeight: 44)
                 .background(AVColor.surface, in: Capsule())
                 .overlay(Capsule().stroke(AVColor.cardStroke))
@@ -124,11 +136,11 @@ public struct ClassesHomeView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(teacher ? "Docente" : "Estudiante")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(.white.opacity(0.15), in: Capsule())
                 .accessibilityIdentifier("homeRole")
-            Text("Mis materias").font(.system(size: 26, weight: .bold))
+            Text("Mis materias").font(.title.weight(.bold))
             Text(teacher ? "Las materias que impartes y sus sesiones en vivo." : "Tus materias inscritas y sus sesiones en vivo.")
                 .font(AVFont.body).foregroundStyle(.white.opacity(0.85))
         }
@@ -143,16 +155,16 @@ public struct ClassesHomeView: View {
         AppCard {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top) {
-                    Text(course.id).font(.system(size: 13, weight: .semibold)).foregroundStyle(AVColor.brandInk)
+                    Text(course.id).font(.footnote.weight(.semibold)).foregroundStyle(AVColor.brandInk)
                     Spacer(minLength: 8)
                     Text(course.isLive ? "● En vivo" : "Sin sesión en vivo")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(course.isLive ? AVColor.liveInk : AVColor.inkMuted)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background((course.isLive ? AVColor.liveGreen : AVColor.inkMuted).opacity(0.1), in: Capsule())
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(course.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(AVColor.ink)
+                    Text(course.title).font(.title3.weight(.semibold)).foregroundStyle(AVColor.ink)
                     Text("Periodo \(course.semester)").font(AVFont.caption).foregroundStyle(AVColor.inkMuted)
                 }
                 if !teacher, let value = vm.progress(for: course) {

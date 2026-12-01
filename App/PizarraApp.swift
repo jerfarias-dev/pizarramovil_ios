@@ -36,7 +36,7 @@ final class AppModel: ObservableObject {
     let auth: AuthRepository
     let classes: ClassRepository
     lazy var authVM = AuthViewModel(auth: auth,
-        registration: Self.innovacionMode || Self.backendReverb() == nil ? nil : auth as? RegistrationRepository,
+        registration: Self.innovacionMode ? auth as? RegistrationRepository : nil,
         demoAccounts: Self.innovacionMode ? [
             ("Alumno demo · Innovación", "alumno.demo", .student),
             ("Profesor demo · Innovación", "profesor.demo", .teacher)
@@ -53,10 +53,6 @@ final class AppModel: ObservableObject {
             auth = InnovacionAuthRepository(api: remote)
             classes = InnovacionClassRepository(api: remote, classroomIDs:
                 (Self.option("--innovacion-classrooms") ?? "").split(separator: ",").map(String.init))
-        } else if let api = Self.apiURL() {
-            innovacionAPI = nil
-            auth = HttpAuthRepository(base: api, store: kv)
-            classes = HttpClassRepository(base: api) { await HttpAuthRepository.readToken(store: kv) }
         } else {
             innovacionAPI = nil
             auth = MockAuthRepository(store: kv)
@@ -86,14 +82,9 @@ final class AppModel: ObservableObject {
     func join(classId: String, user: User) async {
         do {
             let session = try await classes.session(for: classId)
-            let fixtureScene = Self.innovacionMode
+            let scene = Self.innovacionMode
                 ? BoardScene(sceneBaseSeq: 0, current: 1, pages: [ScenePage(index: 1, objects: [])])
                 : try Fixtures.loadScene()
-            let scene: BoardScene
-            if Self.apiURL() != nil,
-               let persisted = await (classes as? HttpClassRepository)?.persistedScene(sid: session.id) {
-                scene = persisted
-            } else { scene = fixtureScene }
             let allUsers = Self.innovacionMode ? (try await classes.users())
                 : (users.isEmpty ? (try? Fixtures.users()) ?? [] : users)
             let queue = try JsonlOfflineQueue()
@@ -105,28 +96,6 @@ final class AppModel: ObservableObject {
                     classroomID: classId, api: api, origin: Self.option("--innovacion-origin"))
                 channel = observer; core = nil
                 Task { await observer.open() }
-            } else if Self.apiURL() != nil, let rv = Self.backendReverb() {   // LARAVEL MODE: http publish + reverb receive
-                let tok = await HttpAuthRepository.readToken(store: UserDefaultsStore()) ?? user.id
-                let ch = LaravelHttpReverbChannel(
-                    me: user, sessionId: session.id,
-                    config: .init(api: Self.apiURL()!, reverbWs: rv.ws, token: tok),
-                    queue: queue, grace: session.grace)
-                channel = ch; core = nil
-                Task { await ch.open(resuming: false) }
-            } else if let rv = Self.backendReverb() {             // Reverb puro (todo por WS pusher)
-                let ch = ReverbPusherChannel(
-                    me: user, sessionId: session.id,
-                    config: .init(wsURL: rv.ws, httpBase: rv.api, appKey: rv.key),
-                    token: user.id,
-                    queue: queue, grace: session.grace)
-                channel = ch; core = nil
-                Task { await ch.open(resuming: false) }
-            } else if Self.apiURL() != nil, let wsURL = Self.wsURLFromAPI() {  // backend propio http+ws
-                let tok = await HttpAuthRepository.readToken(store: UserDefaultsStore())
-                let ws = WebSocketChannel(me: user, sessionId: session.id, baseURL: wsURL,
-                                          queue: queue, grace: session.grace, token: tok)
-                channel = ws; core = nil
-                Task { await ws.open(resuming: false) }
             } else if let wsURL = Self.backendWSURL() {    // ws crudo (ref-server u otro)
                 let ws = WebSocketChannel(me: user, sessionId: session.id, baseURL: wsURL,
                                           queue: queue, grace: session.grace)
@@ -148,26 +117,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// --backend-ws ws://host:puerto  (UI tests y modo demo con ref-server o backend real)
-    /// --backend-reverb ws://host:6001/app/KEY --api https://api… --key KEY
-    static func backendReverb() -> (ws: URL, api: URL, key: String)? {
-        let a = CommandLine.arguments
-        guard let i = a.firstIndex(of: "--backend-reverb"), i + 1 < a.count,
-              let ws = URL(string: a[i + 1]) else { return nil }
-        let api: URL
-        if let j = a.firstIndex(of: "--api"), j + 1 < a.count, let u = URL(string: a[j + 1]) { api = u }
-        else { api = ws }
-        let key = a.firstIndex(of: "--key").flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } ?? ""
-        return (ws, api, key)
-    }
-
-    /// ws derivado del --api (mismo host/puerto, esquema ws)
-    static func wsURLFromAPI() -> URL? {
-        guard let api = apiURL(), var c = URLComponents(url: api, resolvingAgainstBaseURL: false) else { return nil }
-        c.scheme = c.scheme == "https" ? "wss" : "ws"
-        return c.url
-    }
-
+    /// --backend-ws ws://host:puerto  (solo QA con ref-server; el backend real es Innovación)
     static func backendWSURL() -> URL? {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "--backend-ws"), i + 1 < args.count else { return nil }
@@ -179,7 +129,22 @@ final class AppModel: ObservableObject {
 
 struct RootView: View {
     @ObservedObject var app: AppModel
+    @State private var showsAccount = false
     var body: some View {
+        content
+            .sheet(isPresented: $showsAccount) {
+                if let user = app.currentUser {
+                    AccountSafetyView(user: user,
+                                      deletion: app.auth as? AccountDeletionRepository) {
+                        app.currentUser = nil
+                        app.route = .login
+                    }
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch app.route {
         case .login:
             LoginView(vm: app.authVM) { user in
@@ -197,8 +162,8 @@ struct RootView: View {
         let vm = ClassesViewModel(user: user, repo: app.classes,
                                   onStart: { c in Task { await app.join(classId: c.id, user: user) } },
                                   onFinish: { _ in })
-        ClassesHomeView(vm: vm) {
-            Task { await app.auth.logout(); app.route = .login }
+        ClassesHomeView(vm: vm, onAccount: { showsAccount = true }) {
+            Task { await app.auth.logout(); app.currentUser = nil; app.route = .login }
         }
     }
 }

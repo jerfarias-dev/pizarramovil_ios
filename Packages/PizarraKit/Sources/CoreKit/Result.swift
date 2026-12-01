@@ -25,3 +25,8 @@ public struct AppError: Error, Equatable, Identifiable, Sendable {
 }
 
 public typealias AppResult<T> = Result<T, AppError>
+
+// Presenta el mensaje de dominio en alertas/toasts de Foundation y SwiftUI.
+extension AppError: LocalizedError {
+    public var errorDescription: String? { message }
+}

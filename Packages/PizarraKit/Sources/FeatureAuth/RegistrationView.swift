@@ -10,11 +10,10 @@ struct RegistrationView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var passwordFocused: Bool
     @State private var name = ""
+    @State private var username = ""
     @State private var email = ""
-    @State private var matricula = ""
     @State private var password = ""
     @State private var showsPassword = false
-    @State private var role = Role.student
     @State private var loading = false
     @State private var error: String?
 
@@ -30,18 +29,21 @@ struct RegistrationView: View {
                     #else
                     TextField("Correo electrónico", text: $email)
                     #endif
-                    TextField("Matrícula (opcional)", text: $matricula)
-                        .accessibilityIdentifier("registerMatricula")
+                    TextField("Usuario (minúsculas, sin espacios)", text: $username)
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        #endif
+                        .accessibilityIdentifier("registerUsername")
                     HStack {
                         Group {
                             if showsPassword {
-                                TextField("Contraseña (mínimo 6 caracteres)", text: $password)
+                                TextField("Contraseña (mín. 8, con letra y número)", text: $password)
                             } else {
                                 #if os(iOS)
-                                SecureField("Contraseña (mínimo 6 caracteres)", text: $password)
+                                SecureField("Contraseña (mín. 8, con letra y número)", text: $password)
                                     .textContentType(.newPassword)
                                 #else
-                                SecureField("Contraseña (mínimo 6 caracteres)", text: $password)
+                                SecureField("Contraseña (mín. 8, con letra y número)", text: $password)
                                 #endif
                             }
                         }
@@ -59,10 +61,9 @@ struct RegistrationView: View {
                             .accessibilityLabel(showsPassword ? "Ocultar contraseña" : "Mostrar contraseña")
                             .accessibilityIdentifier("toggleRegisterPassword")
                     }
-                    Picker("Rol", selection: $role) {
-                        Text("Alumno").tag(Role.student)
-                        Text("Docente").tag(Role.teacher)
-                    }
+                    Text("El alta pública crea cuentas de alumno. Los docentes los asigna la institución.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .disabled(loading)
                 if let error {
@@ -74,7 +75,8 @@ struct RegistrationView: View {
                     Task { await submit() }
                 }
                 .accessibilityIdentifier("submitRegistration")
-                .disabled(loading || name.trimmed.isEmpty || email.trimmed.isEmpty || password.count < 6)
+                .disabled(loading || name.trimmed.isEmpty || username.trimmed.count < 3
+                          || email.trimmed.isEmpty || password.count < 8)
             }
             .navigationTitle("Registro")
             .toolbar {
@@ -92,9 +94,8 @@ struct RegistrationView: View {
         defer { loading = false }
         do {
             let user = try await repository.register(
-                name: name.trimmed, email: email.trimmed,
-                matricula: matricula.trimmed.isEmpty ? nil : matricula.trimmed,
-                password: password, role: role, remember: remember
+                name: name.trimmed, username: username.trimmed.lowercased(),
+                email: email.trimmed, password: password, remember: remember
             )
             onRegistered(user)
         } catch let failure as AppError {

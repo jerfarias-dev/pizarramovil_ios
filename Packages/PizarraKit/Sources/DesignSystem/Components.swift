@@ -1,4 +1,17 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// Feedback táctil discreto; se omite si el usuario activó Reducir movimiento.
+public enum AVHaptics {
+    public static func tap() {
+        #if canImport(UIKit)
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
+    }
+}
 
 public struct PrimaryButton: View {
     let title: String
@@ -13,7 +26,7 @@ public struct PrimaryButton: View {
     }
 
     public var body: some View {
-        Button(action: action) {
+        Button(action: { AVHaptics.tap(); action() }) {
             HStack(spacing: AVSpacing.s) {
                 if let system { Image(systemName: system) }
                 Text(title).fontWeight(.semibold)
@@ -76,7 +89,7 @@ public struct AvatarCircle: View {
     public var body: some View {
         ZStack {
             Circle().fill(Self.colorFromARGB(colorARGB).opacity(0.18))
-            Text(initials).font(.system(size: size * 0.38, weight: .bold))
+            Text(initials).font(.body.weight(.bold))
                 .foregroundStyle(Self.colorFromARGB(colorARGB))
         }
         .frame(width: size, height: size)

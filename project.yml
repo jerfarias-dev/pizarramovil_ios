@@ -25,8 +25,13 @@ targets:
         CFBundleDisplayName: Aula Virtual
         UILaunchScreen: {}
         NSLocalNetworkUsageDescription: Aula Virtual usa la red local para conectarse al servidor de pruebas del pizarrón.
+        # Producción: HTTPS/WSS. QA local: solo se permite HTTP en la red local.
         NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true   # demo de curso: backend dev local en http/ws
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            localhost:
+              NSExceptionAllowsInsecureHTTPLoads: true
+        ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

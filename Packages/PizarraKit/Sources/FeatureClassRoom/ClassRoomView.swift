@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 import Domain
 import DesignSystem
 import BoardKit
@@ -59,7 +62,12 @@ public struct ClassRoomView: View {
             guard !vm.isInnovacion, !chromePinned else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.35)) { chromeVisible = false }
+            #if canImport(UIKit)
+            let reduceMotion = UIAccessibility.isReduceMotionEnabled
+            #else
+            let reduceMotion = false
+            #endif
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { chromeVisible = false }
         }
     }
 
@@ -253,18 +261,18 @@ public struct ClassRoomView: View {
                                                          startPoint: .top, endPoint: .bottom))
                                     .frame(width: 72, height: 44)
                                 Text(tile.avatar)
-                                    .font(.system(size: 15, weight: .bold))
+                                    .font(.footnote.weight(.bold))
                                     .foregroundStyle(.white)
                                     .frame(width: 72, height: 44)
                                 Image(systemName: tile.micOn ? "mic.fill" : "mic.slash.fill")
-                                    .font(.system(size: 9))
+                                    .font(.caption2)
                                     .foregroundStyle(tile.micOn ? .white : AVColor.leaveRed)
                                     .padding(3)
                                     .background(.black.opacity(0.4), in: Circle())
                                     .padding(2)
                             }
                             Text(tile.name.split(separator: " ").first.map(String.init) ?? tile.name)
-                                .font(.system(size: 8)).lineLimit(1)
+                                .font(.caption2).lineLimit(1)
                         }
                     }
                     if vm.callTiles.count > 6 {
@@ -373,7 +381,7 @@ public struct ClassRoomView: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: vm.iHold ? "pencil.slash" : "pencil.circle.fill")
-                Text(vm.iHold ? "Soltar lápiz" :
+                Text(vm.iHold ? "Soltar lápiz" : vm.requestsPencil ? (vm.pencilRequestPending ? "Solicitud enviada" : "Solicitar lápiz") :
                      (vm.pencil.holderId == nil ? "Tomar lápiz" : "Lápiz: \(vm.holderName)"))
                     .fontWeight(.semibold)
             }
@@ -383,6 +391,7 @@ public struct ClassRoomView: View {
                         (vm.pencil.holderId == nil ? AVColor.liveGreen : AVColor.inkMuted),
                         in: Capsule())
         }.buttonStyle(.plain).accessibilityIdentifier("pencilButton")
+        .disabled(vm.requestsPencil && vm.pencilRequestPending && !vm.iHold)
     }
 
     // MARK: sheets y overlays
@@ -437,7 +446,7 @@ public struct ClassRoomView: View {
                     .padding(24).background(AVColor.brandNavy.opacity(0.9), in: RoundedRectangle(cornerRadius: AVRadius.card))
             case .expelled(let reason):
                 VStack(spacing: 16) {
-                    Image(systemName: "wifi.slash").font(.system(size: 44)).foregroundStyle(AVColor.leaveRed)
+                    Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(AVColor.leaveRed)
                     Text(reason).font(.title3.bold())
                     Text("Tus trazos siguen guardados aquí en el dispositivo.")
                         .font(AVFont.caption).foregroundStyle(AVColor.inkMuted)
@@ -457,7 +466,7 @@ public struct ClassRoomView: View {
         if vm.sessionStatus == .ended {
             VStack(spacing: 16) {
                 Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 44)).foregroundStyle(AVColor.liveGreen)
+                    .font(.largeTitle).foregroundStyle(AVColor.liveGreen)
                 Text("La clase ha finalizado").font(AVFont.title(22))
                 Text("El docente cerró la sesión. Gracias por participar.").font(AVFont.caption)
                     .foregroundStyle(AVColor.inkMuted)

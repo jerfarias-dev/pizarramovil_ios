@@ -44,7 +44,8 @@ public final class ClassRoomViewModel: ObservableObject {
 
     private let core: ServerCore?
     @Published public private(set) var activeWebPage = "Página 1"
-    @Published private var moderatesWebBoard = false
+    @Published public private(set) var pencilRequestPending = false
+    public var requestsPencil: Bool { isInnovacion && me.role == .student }
     public var isInnovacion: Bool { channel is InnovacionChannel }
     public var isLiveBackend: Bool { core == nil }
     private var bots: [PeerBot] = []
@@ -71,8 +72,8 @@ public final class ClassRoomViewModel: ObservableObject {
     private func consume(_ stream: AsyncStream<ServerEvent>) async {
         for await ev in stream {
             if let channel = channel as? InnovacionChannel {
+                pencilRequestPending = await channel.pencilRequested
                 activeWebPage = await channel.activePageTitle
-                moderatesWebBoard = await channel.canModerateBoard
                 for user in await channel.knownUsers() { usersById[user.id] = user }
             }
             store.apply(ev)
@@ -122,7 +123,6 @@ public final class ClassRoomViewModel: ObservableObject {
         default: live = false
         }
         if isInnovacion, phase != .connected { return false }
-        if isInnovacion, moderatesWebBoard { return live }
         if isInnovacion, let expires = pencil.leaseExpiresAt, expires <= Int64(Date().timeIntervalSince1970 * 1000) { return false }
         return live && pencil.holderId == me.id
     }

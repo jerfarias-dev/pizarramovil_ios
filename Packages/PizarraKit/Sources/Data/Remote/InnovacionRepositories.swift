@@ -80,9 +80,31 @@ private struct InnovacionUserResponse: Decodable {
     struct Body: Decodable { let user: InnovacionUser }
     let data: Body
 }
-public actor InnovacionAuthRepository: AuthRepository {
+public actor InnovacionAuthRepository: AuthRepository, RegistrationRepository, AccountDeletionRepository {
     private let api: InnovacionAPI
     public init(api: InnovacionAPI) { self.api = api }
+
+    /// Alta de alumno. El backend valida usuario/correo únicos y devuelve el token móvil.
+    public func register(name: String, username: String, email: String,
+                         password: String, remember: Bool) async throws -> User {
+        let data = try await api.request("api/auth/register", method: "POST",
+                                         body: ["name": name, "username": username,
+                                                "email": email, "password": password],
+                                         remember: remember)
+        return try JSONDecoder().decode(InnovacionUserResponse.self, from: data).data.user.domain()
+    }
+
+    /// Borra la cuenta en el servidor y descarta el token local. El servidor responde 409
+    /// si la cuenta administra grupos/clases y debe pasar por soporte.
+    public func deleteAccount() async throws {
+        do {
+            _ = try await api.request("api/profile/me", method: "DELETE")
+        } catch {
+            if let appError = error as? AppError, appError.kind == .unauthorized { await api.clear() }
+            throw error
+        }
+        await api.clear()
+    }
     public func login(user: String, password: String, remember: Bool) async throws -> User {
         let data = try await api.request("api/auth/login", method: "POST",
                                        body: ["login": user, "password": password, "remember": remember], remember: remember)

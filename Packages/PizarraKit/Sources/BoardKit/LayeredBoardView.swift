@@ -88,7 +88,7 @@ public struct LayeredBoardView: View {
                         ctx.fill(Path(ellipseIn: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12)),
                                  with: .color(hexA(cursorColor(uid))))
                         if let name = cursorLabels[uid] {
-                            ctx.draw(Text(name).font(.system(size: 34))
+                            ctx.draw(Text(name).font(.title2.weight(.medium))
                                         .foregroundColor(hexA(cursorColor(uid))),
                                      at: CGPoint(x: p.x + 26, y: p.y - 10), anchor: .leading)
                         }
@@ -157,6 +157,17 @@ public struct PageCanvasView: View {
     let height: CGFloat
     let colorProvider: (String) -> Color
 
+    /// El tamaño del texto es una propiedad del objeto de pizarra; se aproxima a un estilo de
+    /// texto del sistema para que también respete Dynamic Type.
+    static func textFont(_ size: Double) -> Font {
+        switch size {
+        case ..<14: return .caption2
+        case ..<20: return .caption
+        case ..<30: return .body
+        default: return .title3
+        }
+    }
+
     public var body: some View {
         Canvas { ctx, _ in
             // rejilla suave
@@ -177,7 +188,7 @@ public struct PageCanvasView: View {
                     ctx.stroke(InkPath.strokePath(s), with: .color(colorProvider(s.colorARGB)),
                                style: StrokeStyle(lineWidth: s.width, lineCap: .round, lineJoin: .round))
                 case .text(let t):
-                    ctx.draw(Text(t.content).font(.system(size: t.size))
+                    ctx.draw(Text(t.content).font(Self.textFont(t.size))
                                 .foregroundColor(colorProvider(t.color)),
                              at: CGPoint(x: Double(t.x), y: Double(t.y)), anchor: .topLeading)
                 }

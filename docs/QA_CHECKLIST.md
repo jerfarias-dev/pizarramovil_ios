@@ -1,5 +1,8 @@
 # QA CHECKLIST — Apps Móviles Aula Virtual
 
+> **Nota de vigencia (01/12/2026).** El modo Laravel/Reverb y sus tests E2E se retiraron del código.
+> Las secciones E5/E6 y C4/C5 quedan como histórico. Usa el flujo Innovación y el `contract/` local.
+
 > Tres niveles: **① automatizado CI** (corre siempre), **② smoke E2E automatizado** (simulador/emulador), **③ manual en dispositivo real** (antes de cada demo/entrega). Registrar resultado + fecha en la tabla final.
 
 ## ① Unit/integration automatizados (CI)
@@ -19,7 +22,7 @@
 ## ②t Conformance F7-prep (WS real contra ref-server)
 | # | Check | Cómo |
 |---|---|---|
-| C1 | ref-server 10/10 (snapshot, lápiz, acks, reclaim, resume-diff, end, reject-join) | `bash qa_conformance.sh` |
+| C1 | ref-server 10/10 (snapshot, lápiz, acks, reclaim, resume-diff, end, reject-join) | `node contract/tools/ref-server/conformance.test.mjs` (desde esta app) |
 | C2 | iOS `WebSocketChannel` E2E (2 clientes TCP) | `swift test` con `WS_REF=1` |
 | C3 | Android `WebSocketChannel` OkHttp E2E | `gradlew :app:testDebugUnitTest -Pws.ref=1` |
 | C4 | App iOS modo backend real: launch arg `--backend-ws ws://localhost:9001` | README iOS |
