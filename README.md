@@ -1,8 +1,8 @@
 # Aula Virtual — App iOS (Pizarra Colaborativa)
 
 App nativa **Swift + SwiftUI** para alumno/maestro del pizarrón colaborativo en tiempo real
-(Curso Laravel Avanzado UVEG). El modo predeterminado es MOCK. También hay transportes para el contrato v0.4
-(WebSocket y Laravel/Reverb), y un adaptador experimental para el backend Innovación.
+(Curso Laravel Avanzado UVEG). El modo predeterminado es MOCK. También hay un transporte
+WebSocket para el contrato v0.4 y un adaptador experimental para el backend Innovación.
 
 ## Requisitos
 - Xcode 15+ (probado con 16/27), Swift 5.9+, iOS 16 mínimo.
@@ -146,3 +146,14 @@ En desarrollo LAN, abrir la web y su API con el mismo host (puertos 3000/4000) p
 la cookie SameSite. IP de la última prueba: `192.168.68.52`; cambia al cambiar de red.
 El video/audio del navegador requiere además un contexto seguro y su servidor de
 medios; esa parte no forma parte de la prueba de pizarra compartida.
+
+## Repositorios para revisión del curso
+
+- [Práctica PHP](https://github.com/jerfarias-dev/aula-colaborativa-php), de [iChema](https://github.com/iChema/aula-colaborativa-php).
+- [Práctica Rust](https://github.com/jerfarias-dev/aula-colaborativa-rust), de [iChema](https://github.com/iChema/aula-colaborativa-rust).
+- [App iOS](https://github.com/jerfarias-dev/pizarramovil_ios).
+- [App Android](https://github.com/jerfarias-dev/pizarramovil_android).
+
+Las prácticas PHP y Rust son proyectos independientes. Publicarlos juntos no implica que
+implementen la API del adaptador móvil Innovación. Para evaluar las apps sin servidor,
+utiliza el modo MOCK predeterminado y las instrucciones de este README.

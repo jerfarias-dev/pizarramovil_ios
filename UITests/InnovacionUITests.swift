@@ -1,6 +1,28 @@
 import XCTest
 
 final class InnovacionUITests: XCTestCase {
+    func testLoginForManualTesting() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let api = env["INNOVACION_UI_API"], let user = env["INNOVACION_UI_USER"],
+              let password = env["INNOVACION_UI_PASSWORD"] else {
+            throw XCTSkip("Requiere API y credenciales explícitas de pruebas")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--backend-innovacion", "--api", api, "--uitest"]
+        app.launch()
+        let username = app.textFields["Ingresa tu usuario o correo"]
+        XCTAssertTrue(username.waitForExistence(timeout: 20))
+        username.tap(); username.typeText(user)
+        let secret = app.secureTextFields["Ingresa tu contraseña"]
+        secret.tap(); secret.typeText(password)
+        app.buttons["loginButton"].tap()
+        let home = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "join-")).firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 40), app.debugDescription)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Sesión alumno iPad"; shot.lifetime = .keepAlways; add(shot)
+    }
+
     func testPrepareManualClassroom() throws {
         let env = ProcessInfo.processInfo.environment
         guard let api = env["INNOVACION_UI_API"], let room = env["INNOVACION_UI_CLASSROOM"] else {
